@@ -39,7 +39,7 @@ Issues = "https://github.com/CHNLM/PortableMSVC/issues"
 [dependency-groups]
 dev = [
     "coverage>=7.6",
-    "mypy>=1.15",
+    "mypy>=2.5.0",
     "nuitka>=4.3",
     "ruff>=0.14",
 ]
