@@ -439,6 +439,45 @@ class CatalogInitTest(unittest.TestCase):
                 VSCatalog("latest")
         self.assertIn("Microsoft.VisualStudio.Manifests.VisualStudio", str(ctx.exception))
 
+    def test_missing_channel_items_raises(self):
+        with mock.patch("app.core.manifest._load_with_cert_fallback", return_value={}):
+            with self.assertRaises(manifest_mod.ManifestError) as ctx:
+                VSCatalog("latest")
+        self.assertIn("channelItems", str(ctx.exception))
+
+    def test_missing_manifest_payload_url_raises(self):
+        channel = {
+            "channelItems": [
+                {"id": "Microsoft.VisualStudio.Manifests.VisualStudio", "payloads": []}
+            ]
+        }
+        with mock.patch("app.core.manifest._load_with_cert_fallback", return_value=channel):
+            with self.assertRaises(manifest_mod.ManifestError) as ctx:
+                VSCatalog("latest")
+        self.assertIn("payloads", str(ctx.exception))
+
+    def test_missing_packages_list_raises(self):
+        with mock.patch("app.core.manifest._load_with_cert_fallback", side_effect=[CHANNEL, {}]):
+            with self.assertRaises(manifest_mod.ManifestError) as ctx:
+                VSCatalog("latest")
+        self.assertIn("packages", str(ctx.exception))
+
+    def test_malformed_package_entries_skipped(self):
+        vsmanifest = {
+            "packages": [
+                None,
+                {},
+                {"id": ""},
+                {"id": "Microsoft.VC.14.42.Tools.Hostx64.Targetx64.Base"},
+            ]
+        }
+        with mock.patch(
+            "app.core.manifest._load_with_cert_fallback", side_effect=[CHANNEL, vsmanifest]
+        ):
+            cat = VSCatalog("latest")
+        self.assertIn("microsoft.vc.14.42.tools.hostx64.targetx64.base", cat.packages)
+        self.assertEqual(len(cat.packages), 1)
+
 
 class SdkVersionHelpersTest(unittest.TestCase):
     """common 中 SDK 版本解析 / 规范化 / 匹配工具。"""
@@ -456,6 +495,7 @@ class SdkVersionHelpersTest(unittest.TestCase):
         self.assertFalse(sdk_version_matches("", "10.0.28000.0"))
         self.assertTrue(sdk_version_matches("28000", "10.0.28000.0"))
         self.assertTrue(sdk_version_matches("10.0.28000", "10.0.28000.0"))
+        self.assertTrue(sdk_version_matches("10.0", "10.0.28000.0"))
         self.assertTrue(sdk_version_matches("10.0.28000.0", "10.0.28000.0"))
         self.assertFalse(sdk_version_matches("99999", "10.0.28000.0"))
 

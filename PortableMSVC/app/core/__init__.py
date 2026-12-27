@@ -1,7 +1,7 @@
 """核心业务层：纯 Python 逻辑，不依赖任何 GUI 框架。
 
 模块职责：
-- common      公共小工具（User-Agent / 版本比较 / URL 转义）
+- common      公共小工具（User-Agent / 版本比较 / URL 转义 / SDK 版本解析与匹配）
 - models      数据模型（配置 / 结果 / 环境检查项）
 - manifest    Visual Studio 与 Windows SDK 清单解析
 - downloader  带 SHA256 校验与缓存的文件下载

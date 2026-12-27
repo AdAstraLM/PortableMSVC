@@ -207,15 +207,17 @@ cd PortableMSVC                   # 以下命令在应用目录执行
 # 全部回归测试（core 层仅标准库；UI / worker 冒烟测试需 PySide6，缺失时自动跳过）
 python -m unittest discover -s tests -q
 
-# 指定模块（全部 13 个）
-python -m unittest tests.test_check_update tests.test_downloader tests.test_environment \
-                  tests.test_extractor tests.test_logger tests.test_manifest tests.test_models \
-                  tests.test_packager tests.test_pipeline tests.test_pipeline_run \
-                  tests.test_readme tests.test_ui_smoke tests.test_worker_smoke -v
+# 指定模块（全部 14 个）
+python -m unittest tests.test_check_update tests.test_ci_report tests.test_downloader \
+                  tests.test_environment tests.test_extractor tests.test_logger \
+                  tests.test_manifest tests.test_models tests.test_packager \
+                  tests.test_pipeline tests.test_pipeline_run tests.test_readme \
+                  tests.test_ui_smoke tests.test_worker_smoke -v
 ```
 
 > 覆盖：MSI 中 CAB 名提取、下载校验重试、流水线备份/取消/进度、脚本渲染、打包子进程超时与取消、
-> 清单防御、zip 解包取消、README 表格同步、日志落盘与轮转、环境检测、版本检测脚本、配置校验。
+> 清单防御、zip 解包取消、README 表格同步、日志落盘与轮转、环境检测、版本检测脚本、
+> CI 摘要生成、配置校验。
 > 上述命令建议使用仓库根 `.venv` 中的解释器（激活 `.venv`，或写完整路径如
 > `..\.venv\Scripts\python.exe`），也可写成 `uv run python -m unittest ...`。完整测试索引见
 > [tests/README.md](PortableMSVC/tests/README.md)。
@@ -232,9 +234,9 @@ uv run python build_nuitka.py     # 完整打包；--clean 清理缓存后重打
 
 - **编译方式**：使用 Nuitka 把 Python 源码编译为机器码（非解释器打包），产物体积更小、
   性能更好、不易反编译；PySide6 插件自动收集 Qt 运行库
-- **编译前提**：需要一个可用的 C 编译器；本包为绿色版，不写系统级注册表、不带 vswhere，
-  因此依赖 Visual Studio 安装信息的工具识别不到本包（仅当用户主动运行 `setup_<arch>_install.bat`
-  时才会写入当前用户环境变量 HKCU，可用对应 uninstall 脚本移除）
+- **编译前提**：需要一个可用的 C 编译器；生成的 PortableMSVC 工具链包为绿色版，不写系统级注册表、
+  不带 vswhere，因此依赖 Visual Studio 安装信息的工具识别不到该工具链（仅当用户主动运行工具链内的
+  `setup_<arch>_install.bat` 时才会写入当前用户环境变量 HKCU，可用对应 uninstall 脚本移除）
 - **附加内容**：图标 / 版本信息 / 主题样式已由 `build_nuitka.py` 自动带上
 - **更多参数**：见 `build_nuitka.py` 顶部注释（`--clean`、`--jobs`）
 
@@ -259,7 +261,8 @@ uv run python build_nuitka.py     # 完整打包；--clean 清理缓存后重打
 - **发布**：每个架构组合发布一个独立 Release（只含归档，SHA-256 摘要由 GitHub 在附件旁直接展示），
   tag 带架构后缀，互不覆盖
 - **回写与清理**：全部构建结束后由收尾 job 先清理超过最近 6 个的旧 Release，再统一写入双语
-  README 表格（脚本同 tag 幂等，无变化不提交），确保表格只保留现存 Release 的链接
+  README 表格并按现存 Release 清理两张表的死链（脚本同 tag 幂等，无变化不提交；本次没有新行
+  可写时也会执行死链清理），确保表格只保留现存 Release 的链接
 
 Release tag 格式：`msvc-<MSVC完整版本>-<架构组合>`（如 `msvc-14.51.36231-x64_x86`、
 `msvc-14.51.36231-x64_arm64`）。发布成功后仅保留最近发布的 **6 个** `msvc-*` Release
@@ -278,7 +281,7 @@ Release 创建时间倒序取前 6 个，手动构建非标准组合产生的 Re
 | `targets` | 目标架构组合：x64,x86 / x64 / arm64 / x64,arm64 / x64,x86,arm64 | x64,x86 |
 | `force_build` | 强制构建（忽略检测结果；用于补发版本或非标准架构组合） | 关 |
 
-手动触发默认沿用与定时任务相同的检测门禁：只有检测到新版本或缺失标准组合（检测状态为 `true`）才构建 `targets` 所选组合；无更新时只跑单元测试与版本检测（通常半分钟内结束，取决于 runner 排队），不占用 Windows runner，也不改动 Release 与 README。
+手动触发默认沿用与定时任务相同的检测门禁：只有检测到新版本或缺失标准组合（检测状态为 `true`）才构建 `targets` 所选组合；无更新时只跑质量检查（ruff / 格式 / mypy / 单元测试 / 覆盖率）与版本检测（通常半分钟内结束，取决于 runner 排队），不占用 Windows runner，也不改动 Release 与 README。
 需要更换架构组合、补发版本或忽略检测结果（含检测失败）强制构建时，勾选 `force_build`；发布阶段若同名 Release 已存在且附件校验通过，仍会跳过重建（幂等）。
 
 首次部署：将仓库推送到 GitHub 后，在 Actions 页面手动触发。手动触发只构建所选 `targets` 组合（默认 `x64,x86`）；需要同时发布两个标准组合时，分别选择 `x64,x86` 与 `x64,arm64` 各触发一次（另一个组合也可等下次定时任务自动补建）。

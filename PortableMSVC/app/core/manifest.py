@@ -107,17 +107,33 @@ class VSCatalog:
         channel_url = MANIFEST_URLS[vs]
         self.channel = _load_with_cert_fallback(channel_url)
 
+        channel_items = self.channel.get("channelItems") if isinstance(self.channel, dict) else None
+        if not isinstance(channel_items, list):
+            raise ManifestError("通道清单结构异常：缺少 channelItems 列表")
         item_name = "Microsoft.VisualStudio.Manifests.VisualStudio"
-        item = _first(self.channel["channelItems"], lambda x: x["id"] == item_name)
+        item = _first(channel_items, lambda x: isinstance(x, dict) and x.get("id") == item_name)
         if item is None:
             raise ManifestError(f"通道清单中找不到 {item_name}")
-        vs_url = item["payloads"][0]["url"]
+        item_payloads = item.get("payloads")
+        vs_url = None
+        if isinstance(item_payloads, list) and item_payloads and isinstance(item_payloads[0], dict):
+            vs_url = item_payloads[0].get("url")
+        if not isinstance(vs_url, str) or not vs_url:
+            raise ManifestError(f"通道清单项 {item_name} 缺少 payloads[0].url")
         self.vsmanifest = _load_with_cert_fallback(vs_url)
+        packages = self.vsmanifest.get("packages") if isinstance(self.vsmanifest, dict) else None
+        if not isinstance(packages, list):
+            raise ManifestError("VS 清单结构异常：缺少 packages 列表")
 
         # 按小写 id 建立包索引（一个 id 可能对应多个包，取第一个匹配语言者）
         self.packages: dict[str, list[dict]] = {}
-        for p in self.vsmanifest["packages"]:
-            self.packages.setdefault(p["id"].lower(), []).append(p)
+        for p in packages:
+            if not isinstance(p, dict):
+                continue
+            pid = p.get("id")
+            if not isinstance(pid, str) or not pid:
+                continue
+            self.packages.setdefault(pid.lower(), []).append(p)
 
         self.msvc_versions: dict[str, str] = {}  # 显示版本 -> 包 id
         self.sdk_versions: dict[str, str] = {}  # SDK 完整版本号（如 10.0.28000.0）-> 包 id
@@ -222,8 +238,8 @@ class VSCatalog:
     def resolve_sdk(self, version: str = "") -> tuple[str, str]:
         """根据（可能为空的）版本号解析出 (完整版本号, SDK 包 id)。
 
-        支持完整版本号（"10.0.26100.0"）、三段版本（"10.0.26100"）
-        与 build 号（"26100"）三种写法；空串取数值最新版本。
+        支持完整版本号（"10.0.26100.0"）、三段版本（"10.0.26100"）、点分前缀
+        （如 "10.0"，需唯一匹配）与 build 号（"26100"）；空串取数值最新版本。
         """
         if not self.sdk_versions:
             raise ManifestError(

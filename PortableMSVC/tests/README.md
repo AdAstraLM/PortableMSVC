@@ -3,7 +3,7 @@
 本目录是 PortableMSVC 的单元测试与冒烟测试集合。目标是：**不依赖网络、不依赖 GUI 环境也能跑核心逻辑**，并在有 PySide6 时额外验证界面与后台线程。
 
 - 测试框架：Python 标准库 `unittest` + `unittest.mock`（未引入 pytest）
-- 当前规模：314 个用例（25 个 UI / worker 冒烟：16 个 UI + 9 个 worker，在无 PySide6 或 CI 显式跳过；Linux 上另有 1 个仅 Windows 的 msiexec 用例跳过）
+- 当前规模：337 个用例（34 个 UI / worker 冒烟：25 个 UI + 9 个 worker，在无 PySide6 或 CI 显式跳过；Linux 上另有 1 个仅 Windows 的 msiexec 用例跳过）
 - 覆盖率门禁（coverage.py 行覆盖）：`app/core` 与 `app/utils` 100%，由 CI 强制
 - 入口说明见 [__init__.py](__init__.py)：把项目根加入 `sys.path`，因此 core 层可直接 `from app.core...`
 
@@ -13,7 +13,7 @@
 
 | 场景 | 命令 | 说明 |
 |---|---|---|
-| 仅核心逻辑（标准库 Python） | `python -m unittest discover -s tests -q` | UI/worker 用例自动跳过（本地 Windows 25 个；Linux 另有 1 个仅 Windows 的 msiexec 用例，共 26 个） |
+| 仅核心逻辑（标准库 Python） | `python -m unittest discover -s tests -q` | UI/worker 用例自动跳过（本地 Windows 34 个；Linux 另有 1 个仅 Windows 的 msiexec 用例，共 35 个） |
 | 全量（含 UI/worker） | `..\.venv\Scripts\python.exe -m unittest discover -s tests -q` | Windows 本地开发环境；需 PySide6 |
 | Linux/macOS 全量 | `../.venv/bin/python -m unittest discover -s tests -q` | 同上 |
 | 单文件 | `python -m unittest tests.test_downloader -v` | 调试单个模块时使用 |
@@ -27,18 +27,19 @@
 | 文件 | 被测对象 | 重点场景 |
 |---|---|---|
 | [test_models.py](test_models.py) | `PipelineConfig.validate` | 未知 VS/主机/目标架构、空目标、空输出目录、输出路径过长 / resolve 回退 |
-| [test_manifest.py](test_manifest.py) | `app.core.manifest` | 畸形包 id 防御、SDK 完整版本推导（依赖包 / 未来主版本）、版本解析、网络层、certifi 回退、`package()` 语言选择 |
+| [test_manifest.py](test_manifest.py) | `app.core.manifest` | 畸形包 id 防御、清单结构异常（channelItems/payloads/packages）、SDK 完整版本推导（依赖包 / 未来主版本）、版本解析、网络层、certifi 回退、`package()` 语言选择 |
 | [test_downloader.py](test_downloader.py) | `app.core.downloader` | 缓存命中、SHA 校验重试、416 续传、取消清理、206 续传、重试耗尽、进度估算、URL 转义 |
 | [test_extractor.py](test_extractor.py) | `app.core.extractor` | MSI cab 名提取、zip 解包/取消/zip 炸弹、Zip Slip、msiexec/msiextract、超时与 kill 兜底 |
 | [test_environment.py](test_environment.py) | `app.core.environment` | 平台检查、msiexec/7z、磁盘分级（8/12 GB）、网络失败、取消 |
 | [test_logger.py](test_logger.py) | `app.utils.logger` | 日志落盘与轮转、写失败提示、打包态判定（`is_compiled` / `exe_dir`） |
-| [test_packager.py](test_packager.py) | `app.core.packager` | 7z/tar/PowerShell 三种后端、进度解析、超时/取消/启动失败、kill 兜底 |
-| [test_pipeline.py](test_pipeline.py) | `app.core.pipeline` 私有步骤 | 旧目录备份（保留 2 份）、SDK cab 下载、关键包缺失、DIA SDK、瘦身保留 CMake、redist、环境脚本渲染、Windows Kits 主版本动态识别、配置默认值与压缩级别校验 |
+| [test_packager.py](test_packager.py) | `app.core.packager` | 7z/tar/PowerShell 三种后端（含 `-EncodedCommand` 转义）、进度解析、超时/取消/启动失败、kill 兜底 |
+| [test_pipeline.py](test_pipeline.py) | `app.core.pipeline` 私有步骤 | 旧目录备份（保留 2 份，含旧目录 mtime 异常场景）、SDK cab 下载、SDK payloads 缺失报错、关键包缺失、DIA SDK、瘦身保留 CMake、redist、环境脚本渲染、Windows Kits 主版本动态识别、配置默认值与压缩级别校验 |
 | [test_pipeline_run.py](test_pipeline_run.py) | `Pipeline.run()` 编排 | 成功链路、许可未接受、配置非法早退、下载/打包取消、异常兜底、`pack=False`、清单组件版本回退 |
-| [test_readme.py](test_readme.py) | `app.core.readme` | README 下载表格生成/去重/保留行数、中英文表头保持、旧格式行丢弃 |
+| [test_readme.py](test_readme.py) | `app.core.readme` | README 下载表格生成/去重/保留行数、中英文表头保持、旧格式行丢弃、两表死链清理与幂等 |
 | [test_check_update.py](test_check_update.py) | `scripts/check_update.py` | tag 解析、缺失组合判断、`emit`（含完整 `sdk_version`）、`fetch_releases`、`main()` 三态与异常分支 |
-| [test_ui_smoke.py](test_ui_smoke.py) | `app.ui.main_window` / `app.main` | 窗口默认值、配置收集、运行态切换、进度分段、结果面板、资源与样式加载 |
-| [test_worker_smoke.py](test_worker_smoke.py) | `app.workers.pipeline_worker` / `app.workers.catalog_worker` | 环境检查转发、成功/失败/取消/异常信号、日志与进度转发、清单版本拉取 |
+| [test_ci_report.py](test_ci_report.py) | `scripts/ci_report.py` | 运行摘要：全部通过、失败项与未执行项区分、失败日志尾部、问题用例提取 |
+| [test_ui_smoke.py](test_ui_smoke.py) | `app.ui.main_window` / `app.main` | 窗口默认值、配置收集、运行态切换、进度分段、结果面板（失败/取消结果路径）、过期版本结果丢弃、配置损坏回退、日志目录失败提示、资源与样式加载 |
+| [test_worker_smoke.py](test_worker_smoke.py) | `app.workers.pipeline_worker` / `app.workers.catalog_worker` | 环境检查转发、成功/失败/取消/异常信号（携带结果对象）、日志与进度转发、清单版本拉取 |
 
 > `app.core.common` 没有独立测试文件：`sanitize_url` 的用例位于
 > [test_downloader.py](test_downloader.py) 的 `SanitizeUrlTest`，`version_key`
@@ -57,7 +58,7 @@
    显式跳过（即使误装了 PySide6 也不会跑 UI 用例）。
 5. **不污染用户配置**：`MainWindow` 测试用内存版 `QSettings` 替换，绝不写入真实用户配置目录。
 6. **失败信息可读**：断言尽量带上上下文（如 `f"进度应落在 92-100: {progress}"`），便于定位。
-7. **回归标记**：类/方法 docstring 中的 `P0/P1/P2` 表示历史修复优先级，维护时保留可追溯性。
+7. **回归标记**：类/方法 docstring 中的 `P0/P1/P2/P3` 表示历史修复优先级，维护时保留可追溯性。
 8. **不为测试而测试**：断言必须触达生产代码；历史上出现过“测试内部自测 lambda”的无效用例，已删除。
 
 ## 常用假对象（各文件内自带）
@@ -105,21 +106,21 @@ uv run coverage report --rcfile=../pyproject.toml -m
 - 发版工作流（`release.yml`）通过 `workflow_call` 复用同一份定义，`build` job 依赖
   其成功结果：测试或静态检查失败时不会消耗 Windows 构建机时。手动触发默认同样遵循
   版本检测结果（无更新时跳过 build / publish），需要忽略检测结果时勾选 `force_build`。
-- CI 不安装 PySide6，并显式设置 `PORTABLEMSVC_SKIP_GUI=1`：25 个 UI / worker 冒烟用例
+- CI 不安装 PySide6，并显式设置 `PORTABLEMSVC_SKIP_GUI=1`：34 个 UI / worker 冒烟用例
   跳过，加上 Linux 上被跳过的 1 个仅 Windows 的 msiexec 用例（`test_extractor.py`），CI 实际输出
-  `OK (skipped=26)`（本地 Windows 无 PySide6 时为 `skipped=25`）。这是有意取舍——Release 发布的
+  `OK (skipped=35)`（本地 Windows 无 PySide6 时为 `skipped=34`）。这是有意取舍——Release 发布的
   是工具链压缩包，不含 GUI，冒烟用例不影响发布产物；这些用例在本地 `.venv` 中跑全量即可。
   显式开关保证即使 CI 将来误装了 PySide6，也不会静默执行 UI 用例。
 - 运行结束后会在 Actions 的 Summary 页输出逐项结果表（ruff / 格式 / mypy /
   单元测试 / 覆盖率）；失败项附带日志尾部，无需逐层展开日志即可判断问题。
 - 覆盖率门禁：`app/core` 与 `app/utils` 要求 100% 行覆盖（配置见根 `pyproject.toml`）。
-- 发布前建议用仓库根的 `.venv` 跑全量 314 个用例（含 25 个 UI / worker 冒烟）。
+- 发布前建议用仓库根的 `.venv` 跑全量 337 个用例（含 34 个 UI / worker 冒烟）。
 
 ## 常见问题
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| `Ran 314 tests ... OK (skipped=25)`（Windows）/ `skipped=26`（Linux CI） | 当前 Python 没有 PySide6，25 个 GUI 冒烟用例按设计跳过；Linux 上还会跳过 1 个仅 Windows 的 msiexec 用例（`test_extractor.py`）；换仓库根的 `.venv` 解释器即可全跑 |
+| `Ran 337 tests ... OK (skipped=34)`（Windows）/ `skipped=35`（Linux CI） | 当前 Python 没有 PySide6，34 个 GUI 冒烟用例按设计跳过；Linux 上还会跳过 1 个仅 Windows 的 msiexec 用例（`test_extractor.py`）；换仓库根的 `.venv` 解释器即可全跑 |
 | `ModuleNotFoundError: PySide6` | 用仓库根的 `.venv` 运行，或在仓库根执行 `uv sync` 安装依赖 |
 | Windows 上 `test_ui_smoke` 创建窗口失败 | 确认未被外部修改 `QT_QPA_PLATFORM`；模块会自动设为 `offscreen` |
 | 测试间偶发 “QThread destroyed while running” | 不要对 `PipelineWorker` 调用 `start()`；冒烟测试直接调用 `run()` |

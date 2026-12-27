@@ -5,7 +5,7 @@
 1. 每个目标架构：``setup_<arch>.bat`` 能设置环境，且 ``cl.exe`` 指向工具链内；
 2. 用 ``cl`` 编译并运行 hello.cpp（仅 x64 宿主且非 arm64 目标时运行 exe；其余交叉目标只编译不运行）；
 3. CMake + Ninja 能配置并构建同一个 hello（仅在选了 x64/x86 目标时执行）；
-4. ``signtool`` 与 ``nmake`` 可正常调用。
+4. ``signtool`` 与 ``nmake`` 可正常调用（仅验证可调用，不校验 signtool 来源路径）。
 
 任一检查失败抛 VerifyError；main() 返回非 0，避免把不可用产物发出去。
 
@@ -136,7 +136,6 @@ def _target_wrapper(target: str, run_exe: bool, with_cmake: bool) -> list[str]:
         'call "%PM_ROOT%\\setup_' + target + '.bat" >nul 2>&1',
         "rem environment is validated by the actual where-cl path, not by errorlevel",
         f"where cl > where_cl_{target}.txt 2>nul",
-        f"where signtool > where_signtool_{target}.txt 2>nul",
         f"cl /nologo /EHsc /W4 hello.cpp /Fe:hello_{target}.exe > cl_{target}.log 2>&1",
         "if errorlevel 1 exit /b 21",
     ]

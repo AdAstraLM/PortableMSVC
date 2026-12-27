@@ -193,8 +193,10 @@ class PackDirTest(unittest.TestCase):
         self.assertTrue(self.src.exists(), "失败后应保留原始 MSVC 目录")
         self.assertTrue(any("tar 打包失败" in line for line in logs), logs)
 
-    def test_powershell_uses_argument_list(self):
-        """PowerShell 方案：路径作为独立 argv 传入，不做引号字符串拼接。"""
+    def test_powershell_uses_encoded_command(self):
+        """PowerShell 方案：经 -EncodedCommand 传脚本，路径单引号转义，避免命令行拼接。"""
+        import base64
+
         captured: dict = {}
         logs: list[str] = []
 
@@ -214,13 +216,26 @@ class PackDirTest(unittest.TestCase):
             archive = packager.pack_dir(self.src, self.arch_dir, log=logs.append)
         self.assertEqual(archive.name, "MSVC.zip")
         cmd = captured["cmd"]
-        self.assertEqual(cmd[0], "powershell")
-        # 源/目标路径必须是 cmd 列表中的独立元素，而非嵌入 -Command 字符串
-        self.assertEqual(cmd[-2], "MSVC", f"源路径应独立传参: {cmd}")
-        self.assertEqual(cmd[-1], str(self.arch_dir / "MSVC.zip"), f"目标路径应独立传参: {cmd}")
-        joined = " ".join(cmd)
-        self.assertNotIn('-Path "MSVC"', joined, "不应使用引号字符串拼接")
+        self.assertEqual(cmd[:3], ["powershell", "-NoProfile", "-EncodedCommand"])
+        self.assertNotIn("-Command", cmd)
+        script = base64.b64decode(cmd[3]).decode("utf-16-le")
+        self.assertIn("Compress-Archive", script)
+        self.assertIn("-Path 'MSVC'", script)
+        self.assertIn(f"-DestinationPath '{self.arch_dir / 'MSVC.zip'}'", script)
         self.assertTrue(any("PowerShell 打包完成" in line for line in logs), logs)
+
+    def test_powershell_script_quotes_spaces_and_single_quotes(self):
+        """含空格与单引号的目录名应作为 PowerShell 单引号字面量安全转义。"""
+        import base64
+
+        src = self.tmp / "my src's dir"
+        arch_dir = self.tmp / "out arch"
+        cmd = packager._powershell_archive_cmd(src.name, arch_dir / f"{src.name}.zip")
+        script = base64.b64decode(cmd[3]).decode("utf-16-le")
+        self.assertIn("-Path 'my src''s dir'", script)
+        expected_dst = str(arch_dir / f"{src.name}.zip").replace("'", "''")
+        self.assertIn(f"-DestinationPath '{expected_dst}'", script)
+        self.assertNotIn("-Command", cmd)
 
     def test_tar_backend_success(self):
         """无 7z 时回退系统 tar，成功生成 .zip 并记录日志。"""

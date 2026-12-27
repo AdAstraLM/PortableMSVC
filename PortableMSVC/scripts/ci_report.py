@@ -9,7 +9,7 @@
 - 当前目录下的日志文件：ruff.log / ruff-format.log / mypy.log / unittest.log /
   coverage.log（各步骤用重定向生成，失败时也保留输出）。
 
-输出：Markdown 摘要（表格 + 失败项日志尾部）。任一检查未通过时返回 1，让 job 失败。
+输出：Markdown 摘要（表格 + 失败/未执行项日志尾部）。任一检查未通过或未执行时返回 1，让 job 失败。
 """
 
 from __future__ import annotations
@@ -108,10 +108,11 @@ def _details(title: str, log: str, limit: int = 80) -> list[str]:
 
 
 def build_report(directory: Path) -> tuple[str, bool]:
-    """返回 (Markdown 文本, 是否全部通过)。"""
+    """返回 (Markdown 文本, 是否全部通过)。skipped 视为未执行，同样不计为通过。"""
     rows: list[str] = []
     sections: list[str] = []
     failed: list[str] = []
+    skipped: list[str] = []
 
     for name, env_key, log_name in CHECKS:
         outcome = os.environ.get(env_key, "skipped")
@@ -125,7 +126,10 @@ def build_report(directory: Path) -> tuple[str, bool]:
         cell = label + (f"（{detail}）" if detail else "")
         rows.append(f"| {name} | {cell} |")
         if outcome != "success":
-            failed.append(name)
+            if outcome == "skipped":
+                skipped.append(name)
+            else:
+                failed.append(name)
             sections.extend(_details(f"{name} 输出（尾部）", log))
 
     lines = [
@@ -136,13 +140,18 @@ def build_report(directory: Path) -> tuple[str, bool]:
         *rows,
         "",
     ]
-    if failed:
-        lines.append("**结论**：失败项 " + "、".join(failed))
+    if failed or skipped:
+        parts: list[str] = []
+        if failed:
+            parts.append("失败项 " + "、".join(failed))
+        if skipped:
+            parts.append("未执行项 " + "、".join(skipped))
+        lines.append("**结论**：" + "；".join(parts))
     else:
         lines.append("**结论**：全部通过")
     lines.append("")
     lines.extend(sections)
-    return "\n".join(lines), not failed
+    return "\n".join(lines), not failed and not skipped
 
 
 def main(argv: Optional[list[str]] = None) -> int:

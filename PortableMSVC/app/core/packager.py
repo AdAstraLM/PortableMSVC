@@ -1,6 +1,8 @@
 """打包模块：把生成的工具链目录压缩为可分发的归档。
 
 依次尝试：7z（压缩级别可配，默认均衡，优先）→ 系统 tar（zip）→ PowerShell Compress-Archive。
+PowerShell 回退通过 -EncodedCommand 传入脚本并对路径做单引号字面量转义，
+兼容含空格、引号、分号等特殊字符的路径，避免命令行拼接解析失败或注入。
 子进程支持取消与超时：取消/超时都会终止子进程，不留后台残留。
 7z 场景通过 ``-bsp1`` 把压缩进度输出到 stdout，由 _run 实时解析并上报
 on_progress(0-100)，解决打包大目录（数万文件、可能数十分钟）期间进度条停滞。
@@ -8,6 +10,7 @@ on_progress(0-100)，解决打包大目录（数万文件、可能数十分钟�
 
 from __future__ import annotations
 
+import base64
 import re
 import shutil
 import subprocess
@@ -35,6 +38,21 @@ def _creation_flags() -> int:
     if sys.platform == "win32":
         return getattr(subprocess, "CREATE_NO_WINDOW", 0)
     return 0
+
+
+def _ps_quote(value: str) -> str:
+    """PowerShell 单引号字符串字面量：内部单引号翻倍转义，其余字符原样保留。"""
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _powershell_archive_cmd(name: str, archive: Path) -> list[str]:
+    """构造 PowerShell Compress-Archive 命令（-EncodedCommand 规避命令行解析与注入）。"""
+    script = (
+        f"Compress-Archive -Path {_ps_quote(name)} "
+        f"-DestinationPath {_ps_quote(str(archive))} -Force"
+    )
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    return ["powershell", "-NoProfile", "-EncodedCommand", encoded]
 
 
 def _run(
@@ -219,12 +237,9 @@ def pack_dir(
         if log:
             log("使用 PowerShell Compress-Archive 打包（较慢）...")
         archive = archive_dir / f"{name}.zip"
-        # 路径作为独立 argv 传入（param 绑定），避免字符串拼接时
-        # 目录名含引号/特殊字符导致解析失败或注入。
-        ps_script = (
-            "& { param($src, $dst) Compress-Archive -Path $src -DestinationPath $dst -Force }"
-        )
-        cmd = ["powershell", "-NoProfile", "-Command", ps_script, str(name), str(archive)]
+        # 经 Base64(UTF-16LE) 编码命令传入，路径作为 PowerShell 单引号字面量
+        # 写入脚本；-Command 会把后续 argv 重新拼接为命令文本，不能用于传路径。
+        cmd = _powershell_archive_cmd(name, archive)
         if (
             _run(cmd, work_dir, log=log, is_cancelled=is_cancelled)
             and archive.exists()

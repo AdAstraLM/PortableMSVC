@@ -75,8 +75,8 @@ def normalize_sdk_version(version: str) -> str:
 def sdk_version_matches(query: str, full_version: str) -> bool:
     """判断用户输入是否匹配某个完整 SDK 版本。
 
-    支持：完整四段版本（10.0.28000.0）、三段前缀（10.0.28000）与
-    单独的 build 号（28000）；空串不匹配任何版本。
+    支持：完整四段版本（10.0.28000.0）、三段前缀（10.0.28000）、任意点分前缀
+    （如 10.0，需唯一匹配）与单独的 build 号（28000）；空串不匹配任何版本。
     """
     q = query.strip()
     if not q:

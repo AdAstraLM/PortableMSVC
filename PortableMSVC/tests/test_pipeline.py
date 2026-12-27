@@ -9,9 +9,11 @@
 from __future__ import annotations
 
 import base64
+import os
 import re
 import shutil
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -79,9 +81,35 @@ class PrepareOutputTest(unittest.TestCase):
         p._prepare_output()
         backups = sorted(self.tmp.glob("PortableMSVC.bak-*"))
         self.assertEqual(len(backups), 2, f"应只保留 2 份备份: {backups}")
-        # 最新备份包含第三次的内容
-        latest = max(backups, key=lambda b: b.stat().st_mtime)
+        # 最新备份（按备份名中的时间戳排序）包含第三次的内容
+        latest = max(backups, key=lambda b: b.name)
         self.assertEqual((latest / "c.txt").read_text(), "3")
+
+    def test_new_backup_kept_when_old_dir_mtime_is_older(self):
+        """旧目录 mtime 早于已有备份（如解压包保留旧时间戳）时，刚生成的备份不得被清理。"""
+        p = _make_pipeline(self.tmp)
+        p.msvc_dir.mkdir(parents=True)
+        (p.msvc_dir / "current.txt").write_text("current")
+        old_t = time.time() - 86400 * 5
+        os.utime(p.msvc_dir, (old_t, old_t))
+
+        older = self.tmp / "PortableMSVC.bak-20260101-000000-000000"
+        newer = self.tmp / "PortableMSVC.bak-20260102-000000-000000"
+        older.mkdir()
+        newer.mkdir()
+        newer_t = time.time() - 86400
+        os.utime(older, (newer_t, newer_t))
+        os.utime(newer, (newer_t, newer_t))
+
+        p._prepare_output()
+
+        backups = sorted(self.tmp.glob("PortableMSVC.bak-*"))
+        self.assertEqual(len(backups), 2, f"应只保留 2 份备份: {backups}")
+        newest = max(backups, key=lambda b: b.name)
+        self.assertNotIn(newest.name, (older.name, newer.name), "刚生成的备份必须保留")
+        self.assertEqual((newest / "current.txt").read_text(), "current")
+        self.assertTrue(newer.is_dir(), "已有备份中较新的一份应保留")
+        self.assertFalse(older.is_dir(), "更旧的备份应被清理")
 
     def test_downloads_dir_untouched(self):
         """备份只影响工具链目录，downloads 缓存保留（断点续传）。"""
@@ -244,6 +272,28 @@ class SdkCabDownloadTest(unittest.TestCase):
             self.p._download_sdk(_NoPkgCatalog(), "sdk-missing-pid")
         self.assertIn("Windows SDK", str(ctx.exception))
         self.assertIn("sdk-missing-pid", str(ctx.exception))
+
+    def test_missing_or_empty_payloads_raises_clear_error(self):
+        """SDK 包缺少 payloads 或为空时给出明确错误，而不是裸 KeyError。"""
+
+        class _Catalog:
+            def __init__(self, pkg: dict):
+                self._pkg = pkg
+
+            def package(self, pid, lang=None):
+                return self._pkg
+
+        bad_pkgs = (
+            {"dependencies": {}},
+            {"dependencies": {}, "payloads": []},
+            {"dependencies": {}, "payloads": None},
+        )
+        for pkg in bad_pkgs:
+            with self.subTest(pkg=pkg):
+                with self.assertRaises(RuntimeError) as ctx:
+                    self.p._download_sdk(_Catalog(pkg), "sdk-no-payloads")
+                self.assertIn("清单结构异常", str(ctx.exception))
+                self.assertIn("payloads", str(ctx.exception))
 
 
 # ------------------------------------------------------------------ 脚本渲染

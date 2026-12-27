@@ -10,7 +10,7 @@ import traceback
 from PySide6.QtCore import QThread, Signal
 
 from ..core import environment
-from ..core.models import CancelledError, PipelineConfig
+from ..core.models import TOOLCHAIN_DIR_NAME, CancelledError, PipelineConfig, PipelineResult
 from ..core.pipeline import Pipeline
 from ..utils import logger
 
@@ -20,8 +20,8 @@ class PipelineWorker(QThread):
     log = Signal(str)  # 日志行
     env_checks_done = Signal(object)  # list[EnvCheck]
     succeeded = Signal(object)  # PipelineResult
-    cancelled = Signal()  # 用户取消
-    failed = Signal(str)  # 错误信息
+    cancelled = Signal(object)  # PipelineResult（含本次运行的不完整目录等）
+    failed = Signal(object)  # PipelineResult（含 error 与 msvc_dir 等）
 
     def __init__(self, cfg: PipelineConfig, check_only: bool = False, parent=None):
         super().__init__(parent)
@@ -42,7 +42,9 @@ class PipelineWorker(QThread):
                         vs=self._cfg.vs,
                     )
                 except CancelledError:
-                    self.cancelled.emit()
+                    self.cancelled.emit(
+                        PipelineResult(ok=False, cancelled=True, error="环境检测已取消")
+                    )
                     return
                 self.env_checks_done.emit(checks)
                 return
@@ -61,19 +63,30 @@ class PipelineWorker(QThread):
             result = pipeline.run()
 
             if self._cancel or result.cancelled:
+                result.ok = False
+                result.cancelled = True
+                if not result.error:
+                    result.error = "操作已取消"
                 logger.write_line("用户取消")
-                self.cancelled.emit()
+                self.cancelled.emit(result)
                 return
             if result.ok:
                 logger.write_line("=== 执行成功 ===")
                 self.succeeded.emit(result)
             else:
                 logger.write_line(f"=== 执行失败: {result.error} ===")
-                self.failed.emit(result.error)
+                self.failed.emit(result)
         except Exception as exc:  # noqa: BLE001 —— 兜底防止线程静默崩溃
             detail = f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}"
             logger.write_line(detail)
-            self.failed.emit(f"{type(exc).__name__}: {exc}")
+            self.failed.emit(
+                PipelineResult(
+                    ok=False,
+                    error=f"{type(exc).__name__}: {exc}",
+                    output_dir=self._cfg.output_dir,
+                    msvc_dir=self._cfg.output_dir / TOOLCHAIN_DIR_NAME,
+                )
+            )
 
     def _emit_log(self, msg: str):
         logger.write_line(msg)

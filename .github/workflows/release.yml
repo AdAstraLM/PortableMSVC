@@ -12,11 +12,12 @@
 #      通过后才打包；归档命名为 PortableMSVC-<完整版本>-<架构组合>.7z（无 7-Zip 时回退 .zip），
 #      每个组合各自创建一个 Release；
 #   3. 无更新时 build job 根本不启动（不消耗 Windows runner 配额）；
-#      手动触发（workflow_dispatch）默认同样按检测结果决定是否构建（无更新时只跑测试与
+#      手动触发（workflow_dispatch）默认同样按检测结果决定是否构建（无更新时只跑质量检查与
 #      版本检测），勾选「强制构建（force_build）」时才忽略检测结果、强制构建所选组合。
 #   4. 收尾 job（publish，ubuntu，串行）在全部构建结束后统一：
 #      先清理旧 Release（仅保留最近发布的 6 个 msvc-* Release，常规自动发布下等价于 3 个版本 × 2 个标准组合），
-#      再把本次版本写进 README「下载与安装」章节的表格（中英两版，每份各保留 6 行 = 两张表各 3 行）并提交。
+#      再把本次版本写进 README「下载与安装」章节的表格并按现存 Release 清理两张表的死链
+#      （中英两版，每份各保留 6 行 = 两张表各 3 行；无新行可写时也执行死链清理）并提交。
 #   5. 幂等与并发：Release 已存在且附件完整时跳过重建；concurrency 锁避免并发重复构建。
 #
 # 触发方式：
@@ -139,7 +140,7 @@ jobs:
 
           ### 触发行为
           - **自动触发（schedule）**：仅当检测状态为 \`true\` 时启动构建，且只构建缺失的组合；无更新时不占用 Windows runner。某个组合构建失败后，下次自动触发会自动补建该组合。
-          - **手动触发（workflow_dispatch）**：默认与自动触发一致，只有检测状态为 \`true\` 时才构建所选组合；无更新时只跑单元测试与版本检测，不构建、不发布、不改 README，也不消耗 Windows 构建机时。
+          - **手动触发（workflow_dispatch）**：默认与自动触发一致，只有检测状态为 \`true\` 时才构建所选组合；无更新时只跑质量检查（ruff / 格式 / mypy / 单元测试 / 覆盖率）与版本检测，不构建、不发布、不改 README，也不消耗 Windows 构建机时。
           - **强制构建（workflow_dispatch + \`force_build\`）**：忽略检测结果（含 \`false\` / \`error\`），强制构建所选组合；适用于更换架构组合、补发版本或验证 Windows 构建流程，发布阶段若同名 Release 已存在且附件校验通过，则跳过重建（幂等）。
           EOF
 
@@ -267,9 +268,7 @@ jobs:
           gh api $relApi *> $null
           if ($LASTEXITCODE -eq 0) {
             $rel = gh api $relApi | ConvertFrom-Json
-            $assets = @($rel.assets | Where-Object {
-              $_.name -like "PortableMSVC-*.7z" -or $_.name -like "PortableMSVC-*.zip"
-            })
+            $assets = @($rel.assets | Where-Object { $_.name -eq $archive.Name })
             $complete = (-not $rel.draft) -and
                         ($assets.Count -eq 1) -and
                         ($assets[0].state -eq 'uploaded') -and
@@ -291,6 +290,7 @@ jobs:
           $comboText = ($targetsList -join " + ")
           $sessionBats = ($targetsList | ForEach-Object { "setup_$_.bat" }) -join " / "
           $installBats = ($targetsList | ForEach-Object { "setup_$($_)_install.bat" }) -join " / "
+          $uninstallBats = ($targetsList | ForEach-Object { "setup_$($_)_uninstall.bat" }) -join " / "
           $sdkText = if ($sdk) { $sdk } else { "未知" }
 
           $notesLines = @(
@@ -307,11 +307,12 @@ jobs:
             ""
             "### 使用方法"
             "1. 解压压缩包到任意目录（包内根目录为 PortableMSVC，绿色便携，无需安装 Visual Studio）"
-            "2. 打开 cmd，执行以下任一脚本配置当前命令行环境（每个目标架构一个，双击不会保留环境）："
+            "2. 打开 cmd，按目标架构执行对应会话脚本（每个目标架构一个，双击不会保留环境；当前窗口立即生效）："
             "   - $sessionBats"
-            "3. 希望长期生效：执行对应的安装脚本（写入当前用户环境变量，免管理员）："
+            "3. 希望长期生效：执行对应的安装脚本（写入当前用户环境变量，免管理员；重新打开 cmd / IDE 后生效）："
             "   - $installBats"
-            "4. 重新打开 cmd / IDE 后即可使用 cl.exe / nmake 等工具"
+            "4. 需要撤销长期生效的环境变量：执行对应的卸载脚本："
+            "   - $uninstallBats"
             ""
             "### 校验"
             "下载后请自行计算文件的 SHA-256，与附件旁 GitHub 显示的 sha256 摘要比对，一致后再使用。"
@@ -463,24 +464,20 @@ jobs:
             tags+=("$tag")
           done
 
-          if [ "${#rows[@]}" -eq 0 ]; then
-            echo "没有可同步的 Release，跳过 README 同步（不影响已发布的下载）"
-            exit 0
-          fi
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          # 仓库里实际存在的 msvc-* Release tag：用于剔除指向已删除 Release 的死链行
-          # 清理步骤已在本步骤之前执行；取不到 tag 列表时直接失败，避免静默关闭死链剔除
+          # 仓库里实际存在的 msvc-* Release tag：用于剔除指向已删除 Release 的死链行。
+          # 清理步骤已在本步骤之前执行；无论本次是否有新行要写入，都要按现存 tag
+          # 清理两张表的死链（手动单组合发布时也不会在另一张表残留死链）。
           known=$(gh release list --limit 100 --json tagName,isDraft \
             --jq '[.[] | select(.isDraft == false) | select(.tagName | startswith("msvc-")) | .tagName] | join(",")')
-          if [ -z "$known" ]; then
+          if [ -z "$known" ] && [ "${#rows[@]}" -gt 0 ]; then
             echo "::error::无法获取现存 Release tag 列表，中止 README 同步以免保留死链"
             echo "README 同步失败：无法获取现存 Release tag 列表，未修改表格" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          echo "已知 Release tag: $known"
+          echo "已知 Release tag: ${known:-（无）}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           apply_rows() {
             for row in "${rows[@]}"; do
@@ -501,19 +498,37 @@ jobs:
             done
           }
 
+          apply_prune_only() {
+            for readme in README.md README.en.md; do
+              python PortableMSVC/scripts/update_readme_releases.py \
+                --readme "$readme" \
+                --prune-only \
+                --known-tags "$known"
+            done
+          }
+
           # 每次 run 的 checkout 固定在触发时的 SHA；若期间已有别的 run 更新过 README，
           # 直接 rebase 会在表格同一位置插行而冲突（曾导致 arm64 行静默丢失）。
           # 因此每轮都先对齐远端最新 main 再生成表格，推送冲突则整轮重试。
           for attempt in 1 2 3; do
             git fetch origin main
             git reset --hard origin/main
-            apply_rows
+            if [ "${#rows[@]}" -gt 0 ]; then
+              apply_rows
+            else
+              echo "本次没有可同步的新行，仅按现存 Release 清理两张表的死链"
+              apply_prune_only
+            fi
             git add README.md README.en.md badges/release.json
             if git diff --cached --quiet; then
               echo "README 表格无变化，跳过提交"
               exit 0
             fi
-            git commit -m "docs: 同步 README 下载表格（${tags[*]}）"
+            if [ "${#rows[@]}" -gt 0 ]; then
+              git commit -m "docs: 同步 README 下载表格（${tags[*]}）"
+            else
+              git commit -m "docs: 清理 README 下载表格死链"
+            fi
             # 显式推送到 main：手动触发时 checkout 的可能不是 main 分支，
             # 直接 git push / git pull 会推到触发分支而非默认分支。
             # 推送冲突（期间有人提交 main）时回滚整轮重来，下一轮重新对齐 origin/main。

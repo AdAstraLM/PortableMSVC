@@ -8,6 +8,8 @@
   python scripts/update_readme_releases.py --readme README.md \
       --tag msvc-14.51.36231-x64_x86 --sdk 10.0.28000.0 --size 152043520 \
       --date 2026/12/10 --vs latest --targets x64,x86
+  python scripts/update_readme_releases.py --readme README.md \
+      --prune-only --known-tags msvc-14.52.37025-x64_x86,msvc-14.52.37025-x64_arm64
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from app.core.readme import (  # noqa: E402
     DEFAULT_TARGETS,
     build_badge_json,
     build_row,
+    prune_known_tags,
     tag_version,
     update_download_table,
 )
@@ -32,14 +35,13 @@ from app.core.readme import (  # noqa: E402
 def main() -> int:
     ap = argparse.ArgumentParser(description="更新 README 下载表格（保留最近 N 个版本）")
     ap.add_argument("--readme", required=True, help="README 路径")
-    ap.add_argument("--tag", required=True, help="Release tag，如 msvc-14.51.36231-x64_x86")
+    ap.add_argument("--tag", help="Release tag，如 msvc-14.51.36231-x64_x86")
     ap.add_argument(
         "--sdk",
-        required=True,
         help="Windows SDK 完整版本，如 10.0.28000.0（三段输入会规范化为四段）",
     )
-    ap.add_argument("--size", required=True, type=int, help="归档字节数")
-    ap.add_argument("--date", required=True, help="发布日期（Release 创建日期），如 2026/12/10")
+    ap.add_argument("--size", type=int, help="归档字节数")
+    ap.add_argument("--date", help="发布日期（Release 创建日期），如 2026/12/10")
     ap.add_argument("--vs", default="", help="VS 通道（latest/2026/2022），仅用于兜底推断")
     ap.add_argument(
         "--targets",
@@ -54,8 +56,13 @@ def main() -> int:
     ap.add_argument("--keep", type=int, default=DEFAULT_KEEP)
     ap.add_argument(
         "--known-tags",
-        default="",
-        help="仓库中实际存在的 Release tag（逗号分隔）；提供后剔除死链行",
+        default=None,
+        help="仓库中实际存在的 Release tag（逗号分隔）；提供后清理所有表格中的死链行",
+    )
+    ap.add_argument(
+        "--prune-only",
+        action="store_true",
+        help="仅按 --known-tags 清理所有表格中的死链行，不新增/替换行（需配合 --known-tags）",
     )
     ap.add_argument(
         "--badge",
@@ -64,21 +71,55 @@ def main() -> int:
     )
     args = ap.parse_args()
 
+    known = None
+    if args.known_tags is not None:
+        known = {t.strip() for t in args.known_tags.split(",") if t.strip()}
+    if args.prune_only:
+        if known is None:
+            print("[readme] --prune-only 需要提供 --known-tags", file=sys.stderr)
+            return 1
+    else:
+        missing = [
+            flag
+            for flag, value in (
+                ("--tag", args.tag),
+                ("--sdk", args.sdk),
+                ("--size", args.size),
+                ("--date", args.date),
+            )
+            if value in (None, "")
+        ]
+        if missing:
+            print("[readme] 缺少必需参数: " + ", ".join(missing), file=sys.stderr)
+            return 1
+
     path = Path(args.readme)
     text = path.read_text(encoding="utf-8")
-    known = {t.strip() for t in args.known_tags.split(",") if t.strip()} or None
-    try:
-        row = build_row(
-            args.tag, args.sdk, args.size, args.date, args.vs, args.targets, archive_ext=args.ext
-        )
-        updated = update_download_table(
-            text, row, targets=args.targets, keep=args.keep, known_tags=known
-        )
-    except Exception as exc:  # noqa: BLE001 —— CLI 边界：打印可读错误并返回非 0
-        print(f"[readme] 更新失败: {exc}", file=sys.stderr)
-        return 1
+    row = ""
+    if args.prune_only:
+        assert known is not None
+        updated = prune_known_tags(text, known)
+    else:
+        assert args.tag is not None and args.sdk is not None
+        assert args.size is not None and args.date is not None
+        try:
+            row = build_row(
+                args.tag,
+                args.sdk,
+                args.size,
+                args.date,
+                args.vs,
+                args.targets,
+                archive_ext=args.ext,
+            )
+            updated = update_download_table(
+                text, row, targets=args.targets, keep=args.keep, known_tags=known
+            )
+        except Exception as exc:  # noqa: BLE001 —— CLI 边界：打印可读错误并返回非 0
+            print(f"[readme] 更新失败: {exc}", file=sys.stderr)
+            return 1
 
-    if args.badge:
+    if args.badge and not args.prune_only:
         badge = Path(args.badge)
         wanted = build_badge_json(tag_version(args.tag))
         current = badge.read_text(encoding="utf-8") if badge.exists() else ""
@@ -91,7 +132,10 @@ def main() -> int:
         print("[readme] 表格已是目标状态，无需修改")
         return 0
     path.write_text(updated, encoding="utf-8")
-    print(f"[readme] 已更新下载表格: {row}")
+    if args.prune_only:
+        print(f"[readme] 已清理死链行: {path}")
+    else:
+        print(f"[readme] 已更新下载表格: {row}")
     return 0
 
 

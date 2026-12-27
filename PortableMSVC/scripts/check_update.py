@@ -7,7 +7,9 @@
   updated    三态：true（有新版本或缺组合）/ false（无更新）/ error（检查失败）
   missing    缺失的架构组合 JSON 数组（如 ["x64,x86"]），供 workflow matrix 使用；
              error 时固定输出 []（仅表示未计算，不代表已发布）
-  msvc_full  最新 MSVC 完整版本号（如 14.42.34433）；清单解析失败时不输出
+  msvc_full  最新 MSVC 的清单组件版本（包 version 前三段，如 14.52.37032；可能与包内
+             工具链版本如 14.52.37025 不同）；输出键沿用 msvc_full 以兼容 workflow；
+             清单解析失败时不输出
   sdk_version 最新 Windows SDK 完整版本号（如 10.0.28000.0）；清单解析失败时不输出
 
 判定逻辑：
@@ -85,7 +87,11 @@ def emit(key: str, value: str):
 
 
 def latest_msvc_full(catalog: VSCatalog) -> str:
-    """取清单中最新 MSVC 的完整版本号（如 14.42.34433），解析不到时回退两段号。"""
+    """取清单中最新 MSVC 的清单组件版本（包 version 前三段，如 14.52.37032）。
+
+    注意与 build_headless 的 msvc_full（包内工具链目录版本，如 14.52.37025）含义不同；
+    包 version 字段缺失时回退到两段显示版本。
+    """
     display, pid = catalog.resolve_msvc("")
     pkg = catalog.package(pid)
     if pkg:

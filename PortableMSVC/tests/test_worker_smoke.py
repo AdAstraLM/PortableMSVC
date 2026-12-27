@@ -56,15 +56,15 @@ class PipelineWorkerSmokeTest(unittest.TestCase):
             "log": [],
             "checks": None,
             "result": None,
-            "cancelled": 0,
+            "cancelled": None,
             "failed": None,
         }
         worker.progress.connect(out["progress"].append)
         worker.log.connect(out["log"].append)
         worker.env_checks_done.connect(lambda checks: out.__setitem__("checks", checks))
         worker.succeeded.connect(lambda result: out.__setitem__("result", result))
-        worker.cancelled.connect(lambda: out.__setitem__("cancelled", out["cancelled"] + 1))
-        worker.failed.connect(lambda msg: out.__setitem__("failed", msg))
+        worker.cancelled.connect(lambda result: out.__setitem__("cancelled", result))
+        worker.failed.connect(lambda result: out.__setitem__("failed", result))
         return out
 
     def test_check_only_emits_env_checks(self):
@@ -76,7 +76,7 @@ class PipelineWorkerSmokeTest(unittest.TestCase):
             worker.run()
 
         self.assertEqual(out["checks"], checks)
-        self.assertEqual(out["cancelled"], 0)
+        self.assertIsNone(out["cancelled"])
         self.assertEqual(m_run.call_args.args[0], Path("."))
         self.assertTrue(callable(m_run.call_args.kwargs["is_cancelled"]))
 
@@ -89,7 +89,10 @@ class PipelineWorkerSmokeTest(unittest.TestCase):
         ):
             worker.run()
 
-        self.assertEqual(out["cancelled"], 1)
+        self.assertIsNotNone(out["cancelled"])
+        self.assertTrue(out["cancelled"].cancelled)
+        self.assertFalse(out["cancelled"].ok)
+        self.assertIn("环境检测已取消", out["cancelled"].error)
         self.assertIsNone(out["checks"])
 
     def test_success_forwards_log_progress_and_result(self):
@@ -121,7 +124,7 @@ class PipelineWorkerSmokeTest(unittest.TestCase):
                 pass
 
             def run(self):
-                return PipelineResult(ok=False, error="构建失败")
+                return PipelineResult(ok=False, error="构建失败", msvc_dir=Path("incomplete-dir"))
 
         worker = worker_mod.PipelineWorker(self.cfg)
         out = self._collect(worker)
@@ -129,7 +132,10 @@ class PipelineWorkerSmokeTest(unittest.TestCase):
         with mock.patch.object(worker_mod, "Pipeline", _FailPipeline):
             worker.run()
 
-        self.assertEqual(out["failed"], "构建失败")
+        self.assertIsNotNone(out["failed"])
+        self.assertEqual(out["failed"].error, "构建失败")
+        self.assertEqual(out["failed"].msvc_dir, Path("incomplete-dir"))
+        self.assertFalse(out["failed"].ok)
         self.assertIsNone(out["result"])
 
     def test_cancelled_result_emits_cancelled(self):
@@ -138,7 +144,9 @@ class PipelineWorkerSmokeTest(unittest.TestCase):
                 pass
 
             def run(self):
-                return PipelineResult(ok=False, cancelled=True, error="用户取消")
+                return PipelineResult(
+                    ok=False, cancelled=True, error="用户取消", msvc_dir=Path("incomplete-dir")
+                )
 
         worker = worker_mod.PipelineWorker(self.cfg)
         out = self._collect(worker)
@@ -146,7 +154,9 @@ class PipelineWorkerSmokeTest(unittest.TestCase):
         with mock.patch.object(worker_mod, "Pipeline", _CancelledPipeline):
             worker.run()
 
-        self.assertEqual(out["cancelled"], 1)
+        self.assertIsNotNone(out["cancelled"])
+        self.assertTrue(out["cancelled"].cancelled)
+        self.assertEqual(out["cancelled"].msvc_dir, Path("incomplete-dir"))
         self.assertIsNone(out["result"])
 
     def test_cancel_flag_wins_over_ok_result(self):
@@ -164,7 +174,10 @@ class PipelineWorkerSmokeTest(unittest.TestCase):
         with mock.patch.object(worker_mod, "Pipeline", _OkPipeline):
             worker.run()
 
-        self.assertEqual(out["cancelled"], 1)
+        self.assertIsNotNone(out["cancelled"])
+        self.assertTrue(out["cancelled"].cancelled)
+        self.assertFalse(out["cancelled"].ok)
+        self.assertEqual(out["cancelled"].error, "操作已取消")
         self.assertIsNone(out["result"])
 
     def test_exception_emits_failed(self):
@@ -181,7 +194,10 @@ class PipelineWorkerSmokeTest(unittest.TestCase):
         with mock.patch.object(worker_mod, "Pipeline", _BoomPipeline):
             worker.run()
 
-        self.assertEqual(out["failed"], "ValueError: kaboom")
+        self.assertIsNotNone(out["failed"])
+        self.assertEqual(out["failed"].error, "ValueError: kaboom")
+        self.assertFalse(out["failed"].ok)
+        self.assertEqual(out["failed"].msvc_dir, Path(".") / "PortableMSVC")
         self.assertIsNone(out["result"])
 
 

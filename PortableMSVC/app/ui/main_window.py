@@ -46,7 +46,7 @@ LICENSE_URL = (
 # 流水线 6 个阶段（名称 + 进度百分比区间）
 # 与 pipeline 实际进度对齐：清单 2 → MSVC 下载 10-55 → SDK 下载 55-80 →
 # cab 下载 80-83 → 附加组件(CMake/Ninja/vcpkg) 83-84 → 解包 84-86 → 整理瘦身 86-90
-# → 生成环境脚本 90-92 → 打包 92-100（7z 实时映射 92-100）
+# → 生成环境脚本 90-92 与打包 92-100 合并为「打包」阶段 90-100（7z 实时映射 92-100）
 STAGES = [
     ("配置", 0, 2),
     ("下载", 2, 84),
@@ -97,6 +97,8 @@ class MainWindow(QWidget):
         # 已拉取的清单版本（MSVC / SDK，均为降序）；切换通道或预览开关时清空
         self._catalog_versions: dict[str, list[str]] = {}
         self._catalog_worker: CatalogWorker | None = None
+        # 当前在途版本拉取的 (vs, preview) 上下文；切换通道/预览后置空以丢弃过期结果
+        self._catalog_request: tuple[str, bool] | None = None
 
         # 配置持久化：优先程序同目录的 INI（便携），不可写时回退用户配置目录
         self._settings = QSettings(str(_settings_file()), QSettings.IniFormat)
@@ -210,7 +212,7 @@ class MainWindow(QWidget):
             row.addWidget(bar, 1)
             self._stage_bars.append(bar)
 
-        # 兼容保留整体进度条（隐藏，供内部状态同步使用）
+        # 隐藏的整体进度条：仅保留进度值镜像，界面展示使用上方 6 段分段条
         self.progress_bar = QProgressBar()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
@@ -553,7 +555,10 @@ class MainWindow(QWidget):
         self.preview_check.setChecked(bool(s.value("preview", False, type=bool)))
         self.vcpkg_check.setChecked(bool(s.value("vcpkg", True, type=bool)))
         self.pack_check.setChecked(bool(s.value("pack", True, type=bool)))
-        level = int(s.value("pack_level", 5))
+        try:
+            level = int(s.value("pack_level", 5))
+        except (TypeError, ValueError):
+            level = 5
         idx = self.pack_level_combo.findData(level)
         if idx >= 0:
             self.pack_level_combo.setCurrentIndex(idx)
@@ -614,16 +619,27 @@ class MainWindow(QWidget):
             vcpkg=self.vcpkg_check.isChecked(),
         )
 
+    def _prepare_log_file(self, output_dir: Path) -> bool:
+        """初始化日志文件；输出目录不可用/不可写时提示并返回 False，避免异常逃逸。"""
+        try:
+            logger.setup_log_file(output_dir)
+        except OSError as exc:
+            QMessageBox.warning(self, "输出目录不可用", f"无法在输出目录创建日志：{exc}")
+            return False
+        return True
+
     def _on_env_check(self):
         cfg = self._collect_config()
         self._save_config(cfg)
-        logger.setup_log_file(cfg.output_dir)
+        if not self._prepare_log_file(cfg.output_dir):
+            return
         self._start_worker(cfg, check_only=True)
 
     # ------------------------------------------------------------------ 可用版本
     def _invalidate_catalog(self):
-        """通道 / 预览开关变化后清空已拉取的版本，避免展示过期列表。"""
+        """通道 / 预览开关变化后清空已拉取的版本，并丢弃在途请求的过期结果。"""
         self._catalog_versions = {}
+        self._catalog_request = None
         self.fetch_versions_btn.setText("获取可用版本")
 
     def _on_fetch_versions(self):
@@ -631,6 +647,7 @@ class MainWindow(QWidget):
             self._show_version_menu()
             return
         cfg = self._collect_config()
+        self._catalog_request = (cfg.vs, cfg.preview)
         self.fetch_versions_btn.setEnabled(False)
         self.fetch_versions_btn.setText("获取中…")
         self._catalog_worker = CatalogWorker(cfg.vs, preview=cfg.preview)
@@ -643,9 +660,21 @@ class MainWindow(QWidget):
         self.fetch_versions_btn.setEnabled(True)
         self.fetch_versions_btn.setText("可用版本 ▾" if self._catalog_versions else "获取可用版本")
 
+    def _catalog_request_matches(self) -> bool:
+        """在途版本拉取是否仍对应当前通道与预览开关（否则视为过期请求）。"""
+        return self._catalog_request == (
+            self.vs_combo.currentData(),
+            self.preview_check.isChecked(),
+        )
+
     def _on_versions_ready(self, data: dict):
-        self._catalog_versions = data
         self._reset_fetch_button()
+        if not self._catalog_request_matches():
+            self._catalog_request = None
+            self._on_log("!! 已忽略过期通道的可用版本结果")
+            return
+        self._catalog_request = None
+        self._catalog_versions = data
         self._on_log(
             f"已获取可用版本：MSVC {len(data.get('msvc', []))} 个 / "
             f"Windows SDK {len(data.get('sdk', []))} 个"
@@ -653,6 +682,11 @@ class MainWindow(QWidget):
         self._show_version_menu()
 
     def _on_versions_failed(self, message: str):
+        if not self._catalog_request_matches():
+            self._catalog_request = None
+            self._on_log(f"!! 已忽略过期通道的版本拉取失败：{message}")
+            return
+        self._catalog_request = None
         self._on_log(f"!! 获取可用版本失败：{message}")
         QMessageBox.warning(self, "获取失败", f"无法获取可用版本：{message}")
 
@@ -731,7 +765,8 @@ class MainWindow(QWidget):
             if ret != QMessageBox.Yes:
                 return
 
-        logger.setup_log_file(cfg.output_dir)
+        if not self._prepare_log_file(cfg.output_dir):
+            return
         self._start_worker(cfg, check_only=False)
 
     def _on_cancel(self):
@@ -741,6 +776,8 @@ class MainWindow(QWidget):
             self._worker.cancel()
 
     def _start_worker(self, cfg: PipelineConfig, check_only: bool):
+        # 新一轮运行开始即丢弃上一次结果，避免失败/取消时复用旧目录与旧压缩包路径
+        self._last_result = None
         self._set_running(True, check_only=check_only)
         self._worker = PipelineWorker(cfg, check_only=check_only)
         self._worker.progress.connect(self._on_progress)
@@ -800,23 +837,20 @@ class MainWindow(QWidget):
         self.stage_label.setText("完成")
         self._show_result(result, failed=False)
 
-    def _on_cancelled(self):
+    def _on_cancelled(self, result: PipelineResult):
+        self._last_result = result
+        result.ok = False
+        result.cancelled = True
+        if not result.error:
+            result.error = "操作已取消"
         self.stage_label.setText("已取消")
-        if self._last_result is None:
-            self._last_result = PipelineResult(ok=False, cancelled=True, error="操作已取消")
-        else:
-            self._last_result.ok = False
-            self._last_result.cancelled = True
-        self._show_result(self._last_result, cancelled=True)
+        self._show_result(result, cancelled=True)
 
-    def _on_failed(self, message: str):
+    def _on_failed(self, result: PipelineResult):
+        self._last_result = result
+        result.ok = False
         self.stage_label.setText("失败")
-        if self._last_result is None:
-            self._last_result = PipelineResult(ok=False, error=message)
-        else:
-            self._last_result.ok = False
-            self._last_result.error = message
-        self._show_result(self._last_result, failed=True)
+        self._show_result(result, failed=True)
 
     def _show_result(self, result: PipelineResult, failed: bool = False, cancelled: bool = False):
         panel = self.result_panel

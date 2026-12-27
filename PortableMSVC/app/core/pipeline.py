@@ -362,8 +362,9 @@ def _payload_field(payload: dict, key: str, context: str) -> str:
 def _manifest_component_version(catalog: VSCatalog, pid: str, fallback: str) -> str:
     """取清单包的组件版本（前三段数字），缺失时回退到显示版本。
 
-    与 check_update.latest_msvc_full 的判定口径一致：Release tag 使用包内工具链版本，
-    而版本检测依赖备注里的清单组件版本，二者在发布说明中分开记录。
+    与 check_update.latest_msvc_full 的判定口径一致：Release tag 与可见发布说明使用
+    包内工具链版本，而版本检测依赖备注中的隐藏机器可读标记
+    `<!-- msvc-manifest: ... -->` 记录的清单组件版本。
     """
     pkg = catalog.package(pid)
     if pkg:
@@ -425,6 +426,9 @@ class Pipeline:
         重复执行时旧目录中可能混有上一版本的组件（同名文件被覆盖、独有文件残留），
         直接覆盖会产出混合版本工具链。这里备份而非删除，作为安全网保留；
         但只保留最近 2 份备份，避免多次运行累积数个 GB 的备份目录。
+        保留顺序按备份名中的时间戳判断（固定宽度，可直接按名称排序），
+        且始终保留本次新建的备份；不使用 mtime，避免旧目录保留早期时间戳
+        （如从压缩包解压或系统时间回拨）时误删刚生成的备份。
         downloads 缓存目录不动，以支持断点续传。
         """
         # 安全阀：输出目录默认是程序所在目录（开发态即项目根），若用户手动把输出
@@ -445,13 +449,19 @@ class Pipeline:
         )
         self.msvc_dir.replace(backup)
         self.msvc_dir.mkdir(parents=True, exist_ok=True)
-        # 清理过期备份：按修改时间排序，保留最近 2 份（含刚生成的 backup）
+        # 清理过期备份：按备份名中的时间戳排序（固定宽度、零填充，字典序即时间序），
+        # 保留最近 2 份并显式保留刚生成的 backup —— 不依赖 mtime，避免旧目录保留
+        # 早期时间戳时把本次备份排在末尾而立即删除。
         old_backups = sorted(
-            (p for p in self.output_dir.glob(f"{self.msvc_dir.name}.bak-*") if p.is_dir()),
-            key=lambda p: p.stat().st_mtime,
+            (
+                p
+                for p in self.output_dir.glob(f"{self.msvc_dir.name}.bak-*")
+                if p.is_dir() and p != backup
+            ),
+            key=lambda p: p.name,
             reverse=True,
         )
-        for old in old_backups[2:]:
+        for old in old_backups[1:]:
             shutil.rmtree(old, ignore_errors=True)
             self.on_log(f"已清理过期备份 {old.name}")
 
@@ -629,6 +639,12 @@ class Pipeline:
             key = max(dep_ids, key=_sdk_dep_score)
             sdk_pkg = catalog.package(key) or sdk_pkg
 
+        payloads = sdk_pkg.get("payloads")
+        if not isinstance(payloads, list) or not payloads:
+            raise RuntimeError(
+                f"清单结构异常：Windows SDK 包 {sdk_pid} 缺少 payloads 或为空，无法定位安装包"
+            )
+
         sdk_packages = [
             "Windows SDK for Windows Store Apps Tools-x86_en-us.msi",
             "Windows SDK for Windows Store Apps Headers-x86_en-us.msi",
@@ -647,7 +663,7 @@ class Pipeline:
         def _find_payload(name: str) -> dict | None:
             key = f"Installers/{name}"
             return next(
-                (p for p in sdk_pkg["payloads"] if p.get("fileName", "").replace("\\", "/") == key),
+                (p for p in payloads if p.get("fileName", "").replace("\\", "/") == key),
                 None,
             )
 
@@ -710,7 +726,7 @@ class Pipeline:
         # 旧算法从 MSI 中截取文件名极易失败），再用 MSI 引用交叉校验补漏。
         # 进度区间 80-83（归属"下载"阶段），避免进度条长时间停滞。
         cab_jobs: dict[str, dict] = {}
-        for p in sdk_pkg.get("payloads", []):
+        for p in payloads:
             fname = p.get("fileName", "").replace("\\", "/")
             if fname.lower().endswith(".cab"):
                 cab_jobs.setdefault(fname.rsplit("/", 1)[-1], p)

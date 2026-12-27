@@ -1,7 +1,7 @@
 """README「下载与安装」章节表格的生成与更新（供 CI 在发版后自动同步）。
 
-按目标架构拆成两张表（x64 + x86 / x64 + arm64），每张表只保留最近 keep 个版本；
-版本不足时对应行留空，绝不用别的版本或架构填充。表格用 HTML 注释标记定位，
+按目标架构拆成两张表（x64 + x86 / x64 + arm64），每张表只保留最近 keep 行（通常对应
+最近 keep 个版本）；行数不足时对应行留空，绝不用别的版本或架构填充。表格用 HTML 注释标记定位，
 只替换标记之间的内容，README 其余部分保持不动：
 
     <!-- releases-table:x64_x86:start -->
@@ -11,6 +11,7 @@
     <!-- releases-table:x64_x86:end -->
 
 同一 tag 的行会被新行替换而不是追加，因此重复执行是幂等的。
+提供 known_tags 时，所有表格中指向已删除 Release 的死链行都会被剔除（两张表同时清理）。
 """
 
 from __future__ import annotations
@@ -26,6 +27,10 @@ TABLE_HEADER = "| VC | Windows SDK | Visual Studio | 架构 | 体积 | 发布日
 TABLE_DIVIDER = "|---|---|---|---|---|---|---|"
 
 _TAG_RE = re.compile(r"/releases/tag/([^)\s]+)")
+_TABLE_BLOCK_RE = re.compile(
+    r"(<!-- releases-table:([a-z0-9_]+):start -->)(.*?)(<!-- releases-table:\2:end -->)",
+    re.DOTALL,
+)
 
 
 def _split_cells(line: str) -> list[str]:
@@ -166,6 +171,33 @@ def _data_rows(block: str, header: str) -> list[str]:
     return rows
 
 
+def _prune_table_block(block: str, combo: str, known_tags: set[str]) -> str:
+    """按现存 Release tag 过滤单个表格区块中的死链行，并保持原有行数与表头。"""
+    label, header, divider = _table_head(block, combo)
+    columns = len(_split_cells(header))
+    table_lines = [ln.strip() for ln in block.splitlines() if ln.strip().startswith("|")]
+    row_slots = max(len(table_lines) - 2, 0)
+    rows = [r for r in _data_rows(block, header) if row_tag(r) in known_tags][:row_slots]
+    rows += [empty_row(columns)] * (row_slots - len(rows))
+    return "\n".join([label, "", header, divider, *rows])
+
+
+def prune_known_tags(text: str, known_tags: set[str]) -> str:
+    """清理所有 releases-table 区块中指向不存在 Release 的死链行（幂等）。"""
+
+    def _replace(match: re.Match[str]) -> str:
+        start, slug, block, end = (
+            match.group(1),
+            match.group(2),
+            match.group(3),
+            match.group(4),
+        )
+        pruned = _prune_table_block(block, slug.replace("_", ","), known_tags)
+        return f"{start}\n{pruned}\n{end}"
+
+    return _TABLE_BLOCK_RE.sub(_replace, text)
+
+
 def update_download_table(
     text: str,
     new_row: str,
@@ -173,11 +205,14 @@ def update_download_table(
     keep: int = DEFAULT_KEEP,
     known_tags: set[str] | None = None,
 ) -> str:
-    """把 new_row 写入对应架构的表格，按版本倒序排列并只保留前 keep 个版本。
+    """把 new_row 写入对应架构的表格，按版本倒序排列并只保留前 keep 行。
 
-    - 只改动 targets 所属的那张表，另一张表原样保留；
-    - known_tags 非空时，链接指向不存在 Release 的行会被剔除（避免死链）；
-    - 实际版本不足 keep 个时补空行占位，不做任何填充；
+    通常每行对应一个版本；同一版本存在标准/非标准组合多行时会占用多个行槽位。
+
+    - 新增/替换行只改动 targets 所属的那张表；
+    - known_tags 非空时，所有表格（含另一张表）中链接指向不存在 Release 的行都会
+      被剔除，避免清理旧 Release 后在未更新的表格里残留死链；
+    - 实际行数不足 keep 行时补空行占位，不做任何填充；
     - 表标题、表头与分隔行沿用 README 中已有的写法（中/英各自保持自己的语言）；
       标记缺失时抛 ReadmeTableError（宁可报错也不静默写坏 README）。
     """
@@ -206,4 +241,7 @@ def update_download_table(
     rows += [empty_row(columns)] * (keep - len(rows))
 
     table = "\n".join([label, "", header, divider, *rows])
-    return f"{head}{start}\n{table}\n{end}{tail}"
+    result = f"{head}{start}\n{table}\n{end}{tail}"
+    if known_tags is not None:
+        result = prune_known_tags(result, known_tags)
+    return result

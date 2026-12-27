@@ -201,19 +201,60 @@ class MainWindowSmokeTest(unittest.TestCase):
 
     def test_failure_and_cancel_states(self):
         win = self.win
-        win._on_failed("boom")
+        bad_dir = self.tmp / "PortableMSVC"
+        bad_dir.mkdir()
+        win._on_failed(PipelineResult(ok=False, error="boom", msvc_dir=bad_dir))
         self.assertEqual(win.stage_label.text(), "失败")
         self.assertEqual(win.result_title.text(), "执行失败")
         self.assertIn("boom", win.result_detail.text())
-        self.assertFalse(win.open_dir_btn.isEnabled())
+        self.assertIn("已生成的不完整目录", win.result_detail.text())
+        self.assertTrue(win.open_dir_btn.isEnabled())
 
         win._reset_state()
-        win._last_result = PipelineResult(ok=True, msvc_dir=self.tmp)
-        win._on_cancelled()
+        win._on_cancelled(PipelineResult(ok=False, cancelled=True, msvc_dir=bad_dir))
         self.assertEqual(win.stage_label.text(), "已取消")
         self.assertEqual(win.result_title.text(), "操作已取消")
         self.assertIn("已生成的不完整目录", win.result_detail.text())
         self.assertTrue(win.open_dir_btn.isEnabled())
+
+    def test_failure_result_does_not_reuse_previous_success(self):
+        win = self.win
+        old_dir = self.tmp / "old"
+        old_dir.mkdir()
+        old_archive = self.tmp / "old.7z"
+        old_archive.write_bytes(b"x")
+        win._last_result = PipelineResult(ok=True, msvc_dir=old_dir, archive=old_archive)
+        new_dir = self.tmp / "new"
+        new_dir.mkdir()
+        win._on_failed(PipelineResult(ok=False, error="boom", msvc_dir=new_dir))
+        self.assertEqual(win._last_result.msvc_dir, new_dir)
+        detail = win.result_detail.text()
+        self.assertIn(str(new_dir), detail)
+        self.assertNotIn(str(old_dir), detail)
+
+    def test_start_worker_resets_previous_result(self):
+        win = self.win
+        win._last_result = PipelineResult(ok=True)
+
+        class _FakePipelineWorker:
+            def __init__(self, cfg, check_only=False):
+                self.progress = mock.Mock()
+                self.log = mock.Mock()
+                self.env_checks_done = mock.Mock()
+                self.succeeded = mock.Mock()
+                self.cancelled = mock.Mock()
+                self.failed = mock.Mock()
+                self.finished = mock.Mock()
+
+            def start(self):
+                pass
+
+            def isRunning(self):
+                return False
+
+        with mock.patch("app.ui.main_window.PipelineWorker", _FakePipelineWorker):
+            win._start_worker(win._collect_config(), check_only=False)
+        self.assertIsNone(win._last_result)
 
     def test_reset_state_restores_idle(self):
         win = self.win
@@ -231,6 +272,37 @@ class MainWindowSmokeTest(unittest.TestCase):
         self.assertTrue(win.start_btn.isEnabled())
         self.assertTrue(win.config_area.isEnabled())
         self.assertTrue(win.cancel_btn.isHidden())
+
+    def test_corrupted_pack_level_falls_back_to_default(self):
+        fake = _FakeSettings()
+        fake._data["pack_level"] = "bad"
+        self.win._settings = fake
+        self.win._apply_defaults()
+        self.assertEqual(self.win.pack_level_combo.currentData(), 5)
+
+    def test_env_check_warns_when_log_setup_fails(self):
+        win = self.win
+        win.output_edit.setText(str(self.tmp))
+        with (
+            mock.patch("app.ui.main_window.logger.setup_log_file", side_effect=OSError("denied")),
+            mock.patch("app.ui.main_window.QMessageBox.warning") as m_warn,
+        ):
+            win._on_env_check()
+        m_warn.assert_called_once()
+        self.assertEqual(m_warn.call_args.args[1], "输出目录不可用")
+        self.assertIsNone(win._worker)
+
+    def test_start_aborts_when_log_setup_fails(self):
+        win = self.win
+        win.output_edit.setText(str(self.tmp))
+        with (
+            mock.patch("app.ui.main_window.logger.setup_log_file", side_effect=OSError("denied")),
+            mock.patch("app.ui.main_window.QMessageBox.warning") as m_warn,
+        ):
+            win._on_start()
+        m_warn.assert_called_once()
+        self.assertEqual(m_warn.call_args.args[1], "输出目录不可用")
+        self.assertIsNone(win._worker)
 
     def test_version_menu_lists_fetched_versions(self):
         win = self.win
@@ -273,8 +345,59 @@ class MainWindowSmokeTest(unittest.TestCase):
     def test_invalidate_catalog_clears_versions(self):
         win = self.win
         win._catalog_versions = {"msvc": ["14.42"]}
+        win._catalog_request = ("latest", False)
         win._invalidate_catalog()
         self.assertEqual(win._catalog_versions, {})
+        self.assertIsNone(win._catalog_request)
+
+    def test_fetch_versions_records_request_context(self):
+        win = self.win
+
+        class _FakeCatalogWorker:
+            def __init__(self, vs, preview=False):
+                self.vs = vs
+                self.preview = preview
+                self.versions = mock.Mock()
+                self.failed = mock.Mock()
+                self.finished = mock.Mock()
+
+            def start(self):
+                pass
+
+            def isRunning(self):
+                return False
+
+        with mock.patch("app.ui.main_window.CatalogWorker", _FakeCatalogWorker):
+            win._on_fetch_versions()
+        self.assertEqual(win._catalog_request, ("latest", False))
+
+    def test_stale_catalog_result_ignored_after_channel_switch(self):
+        win = self.win
+        win._catalog_request = ("latest", False)
+        win.vs_combo.setCurrentIndex(win.vs_combo.findData("2022"))  # 触发失效
+        win._on_versions_ready({"msvc": ["14.42"], "sdk": ["10.0.26100.0"]})
+        self.assertEqual(win._catalog_versions, {})
+        self.assertIsNone(win._catalog_request)
+        self.assertIn("已忽略过期通道的可用版本结果", win.log_panel.toPlainText())
+
+    def test_stale_catalog_failure_ignored_after_preview_toggle(self):
+        win = self.win
+        win._catalog_request = ("latest", False)
+        win.preview_check.setChecked(True)  # 触发失效
+        with mock.patch("app.ui.main_window.QMessageBox.warning") as m_warn:
+            win._on_versions_failed("boom")
+        m_warn.assert_not_called()
+        self.assertIsNone(win._catalog_request)
+        self.assertIn("已忽略过期通道的版本拉取失败", win.log_panel.toPlainText())
+
+    def test_current_catalog_result_accepted(self):
+        win = self.win
+        win._catalog_request = ("latest", False)
+        with mock.patch.object(win, "_show_version_menu") as m_menu:
+            win._on_versions_ready({"msvc": ["14.42"], "sdk": ["10.0.26100.0"]})
+        self.assertEqual(win._catalog_versions["msvc"], ["14.42"])
+        self.assertIsNone(win._catalog_request)
+        m_menu.assert_called_once()
 
 
 @unittest.skipUnless(HAS_QT, SKIP_REASON)

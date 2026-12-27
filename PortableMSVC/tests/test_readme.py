@@ -16,6 +16,7 @@ from app.core.readme import (
     empty_row,
     format_size,
     format_targets,
+    prune_known_tags,
     row_tag,
     table_combo,
     table_markers,
@@ -242,7 +243,7 @@ class UpdateTableTest(unittest.TestCase):
         self.assertNotIn("14.60.1", text)
 
     def test_known_tags_prunes_dead_links(self):
-        """链接指向已删除 Release 的行必须被剔除，避免用户点开 404。"""
+        """链接指向已删除 Release 的行必须被剔除（两张表同时清理），避免用户点开 404。"""
         ghost = build_row(
             "msvc-14.60.1-x64_x86", "10.0.28000.0", 1024, "2026/12/10", targets="x64,x86"
         )
@@ -252,6 +253,7 @@ class UpdateTableTest(unittest.TestCase):
         )
         tags = {row_tag(r) for r in data_rows(pruned, "x64,x86")}
         self.assertEqual(tags, {row_tag(NEW_ROW)})
+        self.assertEqual(data_rows(pruned, "x64,arm64"), [], "未更新的另一张表也必须清理死链")
 
     def test_other_content_untouched(self):
         updated = update_download_table(SAMPLE, NEW_ROW)
@@ -300,6 +302,36 @@ class UpdateTableTest(unittest.TestCase):
         only_x86 = SAMPLE.split("<!-- releases-table:x64_arm64:start -->")[0]
         with self.assertRaises(ReadmeTableError):
             update_download_table(only_x86, NEW_ARM, targets="x64,arm64")
+
+
+class PruneKnownTagsTest(unittest.TestCase):
+    """prune_known_tags：不新增行，仅按现存 Release 清理所有表格的死链。"""
+
+    def test_prune_removes_dead_links_in_both_tables(self):
+        pruned = prune_known_tags(SAMPLE, {row_tag(NEW_ROW)})
+        self.assertEqual(data_rows(pruned, "x64,x86"), [])
+        self.assertEqual(data_rows(pruned, "x64,arm64"), [])
+        for combo in ("x64,x86", "x64,arm64"):
+            block = block_of(pruned, combo)
+            lines = [ln for ln in block.splitlines() if ln.strip().startswith("|")]
+            self.assertEqual(len(lines[2:]), 3, f"{combo} 应保持 3 行槽位: {lines}")
+            self.assertIn(HEADER_ZH, block)
+            self.assertIn(DIVIDER_ZH, block)
+        self.assertIn("| 无关表格 | 说明 |", pruned)
+        self.assertEqual(prune_known_tags(pruned, {row_tag(NEW_ROW)}), pruned, "清理应幂等")
+
+    def test_prune_keeps_rows_with_known_tags(self):
+        keep = "msvc-14.50.35717-x64_arm64"
+        pruned = prune_known_tags(SAMPLE, {row_tag(NEW_ROW), keep})
+        self.assertEqual(data_rows(pruned, "x64,x86"), [])
+        arm_rows = data_rows(pruned, "x64,arm64")
+        self.assertEqual(len(arm_rows), 1)
+        self.assertIn(keep, arm_rows[0])
+
+    def test_prune_empty_known_tags_clears_all_rows(self):
+        pruned = prune_known_tags(SAMPLE, set())
+        self.assertEqual(data_rows(pruned, "x64,x86"), [])
+        self.assertEqual(data_rows(pruned, "x64,arm64"), [])
 
 
 if __name__ == "__main__":

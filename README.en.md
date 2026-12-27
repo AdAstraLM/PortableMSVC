@@ -236,17 +236,18 @@ cd PortableMSVC                   # all commands below run in the app folder
 # and skip automatically when it is missing)
 python -m unittest discover -s tests -q
 
-# all 13 modules
-python -m unittest tests.test_check_update tests.test_downloader tests.test_environment \
-                  tests.test_extractor tests.test_logger tests.test_manifest tests.test_models \
-                  tests.test_packager tests.test_pipeline tests.test_pipeline_run \
-                  tests.test_readme tests.test_ui_smoke tests.test_worker_smoke -v
+# all 14 modules
+python -m unittest tests.test_check_update tests.test_ci_report tests.test_downloader \
+                  tests.test_environment tests.test_extractor tests.test_logger \
+                  tests.test_manifest tests.test_models tests.test_packager \
+                  tests.test_pipeline tests.test_pipeline_run tests.test_readme \
+                  tests.test_ui_smoke tests.test_worker_smoke -v
 ```
 
 > Coverage: CAB name extraction from MSI, download verification and retries, pipeline backup/cancel/progress,
 > script rendering, packager subprocess timeout and cancel, manifest hardening, zip extraction
-> cancellation, README table sync, log writing/rotation, environment checks, version-check script
-> and config validation. Use the interpreter from the repository-root `.venv` (activate it, or call
+> cancellation, README table sync, log writing/rotation, environment checks, version-check script,
+> CI summary generation and config validation. Use the interpreter from the repository-root `.venv` (activate it, or call
 > `..\.venv\Scripts\python.exe`), or `uv run python ...`. See
 > [tests/README.md](PortableMSVC/tests/README.md) for the full test index.
 
@@ -263,10 +264,11 @@ uv run python build_nuitka.py     # full build; --clean wipes the cache first
 - **How it compiles**: Nuitka turns the Python sources into machine code (not an interpreter
   bundle) — smaller, faster, harder to decompile; PySide6 plugins collect the Qt runtime
   automatically
-- **Prerequisites**: a working C compiler is required; this package is portable — no system-level
-  registry entries, no vswhere — so tools that rely on Visual Studio installation info cannot
-  detect it (only running `setup_<arch>_install.bat` yourself writes the current user's
-  environment variables in HKCU, which the matching uninstall script can remove)
+- **Prerequisites**: a working C compiler is required; the generated PortableMSVC toolchain package
+  is portable — no system-level registry entries, no vswhere — so tools that rely on Visual Studio
+  installation info cannot detect that toolchain (only running `setup_<arch>_install.bat` inside
+  the toolchain yourself writes the current user's environment variables in HKCU, which the
+  matching uninstall script can remove)
 - **Bundled extras**: icon, version info and theme styles are applied automatically
 - **More options**: see the comments at the top of `build_nuitka.py` (`--clean`, `--jobs`)
 
@@ -299,8 +301,9 @@ archive and publishes it to GitHub Releases:
   SHA-256 digest next to the asset), with the combo encoded in the tag so packages never overwrite
   each other
 - **Write-back and cleanup**: after all builds finish, a final job first prunes releases beyond the
-  6 most recent ones, then updates both READMEs' download tables (idempotent per tag, no commit when
-  unchanged), so the tables only link to existing releases
+  6 most recent ones, then updates both READMEs' download tables and prunes dead links in both
+  tables against existing releases (idempotent per tag, no commit when unchanged; dead links are
+  pruned even when no new row is written), so the tables only link to existing releases
 
 Release tags use the form `msvc-<full MSVC version>-<arch combo>` (e.g.
 `msvc-14.51.36231-x64_x86`, `msvc-14.51.36231-x64_arm64`). After a successful publish only the
@@ -324,9 +327,9 @@ Manual dispatch (Actions → 每月 MSVC 便携版自动发布 → Run workflow)
 
 Manual dispatch follows the same detection gate as scheduled runs by default, but builds only the
 combo(s) selected in `targets`: it builds them only when the check reports an update or missing
-combo (`true`); when there is no update, it runs just the unit tests and version check (usually
-finishes within half a minute, excluding runner queueing) without using a Windows runner or
-touching Releases/READMEs.
+combo (`true`); when there is no update, it runs only the quality checks (ruff / format / mypy /
+unit tests / coverage) and the version check (usually finishes within half a minute, excluding
+runner queueing) without using a Windows runner or touching Releases/READMEs.
 To switch architecture combos, re-publish a version, or ignore the detection result (including a
 failed check), enable `force_build`; publishing still skips rebuilding when a release with the same
 tag already exists and passes asset validation (idempotent).
