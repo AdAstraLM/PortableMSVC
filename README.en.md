@@ -24,10 +24,10 @@
 </p>
 
 <p align="center">
-  <img alt="release" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FCHNLM%2FPortableMSVC%2Fmain%2Fbadges%2Frelease.json">
-  <img alt="tests" src="https://img.shields.io/github/actions/workflow/status/CHNLM/PortableMSVC/test.yml?label=tests">
-  <img alt="build" src="https://img.shields.io/github/actions/workflow/status/CHNLM/PortableMSVC/release.yml?label=build">
-  <img alt="downloads" src="https://img.shields.io/github/downloads/CHNLM/PortableMSVC/total?label=downloads">
+  <img alt="release" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAdAstraLM%2FPortableMSVC%2Fmain%2Fbadges%2Frelease.json">
+  <img alt="tests" src="https://img.shields.io/github/actions/workflow/status/AdAstraLM/PortableMSVC/test.yml?label=tests">
+  <img alt="build" src="https://img.shields.io/github/actions/workflow/status/AdAstraLM/PortableMSVC/release.yml?label=build">
+  <img alt="downloads" src="https://img.shields.io/github/downloads/AdAstraLM/PortableMSVC/total?label=downloads">
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows&logoColor=white">
   <img alt="arch" src="https://img.shields.io/badge/arch-x64%20%7C%20x86%20%7C%20ARM64-5C2D91">
   <img alt="python" src="https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white">

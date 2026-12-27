@@ -5,7 +5,7 @@ description = "便携版 MSVC 工具链生成器：下载 MSVC + Windows SDK 并
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "CHNLM" }]
+authors = [{ name = "AdAstraLM" }]
 keywords = ["msvc", "windows-sdk", "toolchain", "portable", "visual-studio"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -25,9 +25,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/CHNLM/PortableMSVC"
-Repository = "https://github.com/CHNLM/PortableMSVC"
-Issues = "https://github.com/CHNLM/PortableMSVC/issues"
+Homepage = "https://github.com/AdAstraLM/PortableMSVC"
+Repository = "https://github.com/AdAstraLM/PortableMSVC"
+Issues = "https://github.com/AdAstraLM/PortableMSVC/issues"
 
 # 依赖索引策略（有意为之，勿改）：仓库与 CI 固定使用官方 PyPI，uv.lock 的 source 也只
 # 指向官方源。国内网络慢时只在本地临时指定镜像：
