@@ -77,15 +77,17 @@ pruned automatically; rows are left blank when fewer versions exist):
 <!-- releases-table:x64_arm64:end -->
 
 CI rewrites these tables after every release, so they always show the latest three versions per
-architecture; the full history is available in [Releases](../../releases).
+architecture; the versions currently retained are listed in [Releases](../../releases) (older
+releases are pruned automatically).
 
 - **Architecture column**: it lists the **target** architectures you can compile for, unrelated to
   the machine running the toolchain. Published archives always ship an x64-host compiler, so a
   64-bit Windows is required.
 - **ARM64 devices (Windows on ARM)**: x64 emulation is built in, so any package containing x64 runs
   as-is (the first `cl.exe` call is slightly slower). For **native ARM64 output**, download the
-  x64 + arm64 package; alternatively build an ARM64-host toolchain yourself in the GUI, at the cost
-  of losing x64 / x86 cross-compilation.
+  x64 + arm64 package; alternatively build an ARM64-host toolchain yourself in the GUI — the manifest
+  also ships x64 / x86 target packages for arm64 hosts, so you can tick those targets for
+  cross-compilation (subject to packages available in the manifest).
 - **Version policy**: Microsoft's manifest is checked monthly; a release is published only when a
   new version appears, and the table above is updated automatically afterwards.
 
@@ -138,8 +140,8 @@ cmake -G Ninja -B build && cmake --build build
    removes telemetry (`vctip.exe`) and unused components
 4. **Packaging and distribution**: 7z → tar → PowerShell fallback chain, selectable compression
    level in the GUI (fast / balanced / high)
-5. **Environment checks**: platform / msiexec / 7z / free disk space / network — problems surface
-   before a long download starts
+5. **Manual environment check**: click the environment-check button in the GUI to check platform /
+   msiexec / 7z / free disk space / network — run it before starting to surface problems early
 6. **Bundled tooling**: CMake + Ninja, `signtool`, and vcpkg (optional)
 
 ## Repository layout
@@ -310,7 +312,7 @@ page.
 
 - **Changelog**: see [CHANGELOG.md](CHANGELOG.md)
 
-- **License terms**: accept the Visual Studio license before use (checkbox in the GUI)
+- **License terms**: accept the Visual Studio license before use (pre-checked in the GUI; you can uncheck it)
 - **Source and verification**: payloads come from Microsoft's official aka.ms channels over https
   with SHA256 verification
 - **Code license**: this repository's source code is released under the [MIT](LICENSE) license
