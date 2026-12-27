@@ -3,7 +3,7 @@
 本目录是 PortableMSVC 的单元测试与冒烟测试集合。目标是：**不依赖网络、不依赖 GUI 环境也能跑核心逻辑**，并在有 PySide6 时额外验证界面与后台线程。
 
 - 测试框架：Python 标准库 `unittest` + `unittest.mock`（未引入 pytest）
-- 当前规模：350 个用例（39 个 UI / worker 冒烟：30 个 UI + 9 个 worker，在无 PySide6 或 CI 显式跳过；Linux 上另有 1 个仅 Windows 的 msiexec 用例跳过）
+- 当前规模：385 个用例（39 个 UI / worker 冒烟：30 个 UI + 9 个 worker，在无 PySide6 或 CI 显式跳过；Linux 上另有 1 个仅 Windows 的 msiexec 用例跳过）
 - 覆盖率门禁（coverage.py 行覆盖）：`app/core` 与 `app/utils` 100%，由 CI 强制
 - 入口说明见 [__init__.py](__init__.py)：把项目根加入 `sys.path`，因此 core 层可直接 `from app.core...`
 
@@ -38,6 +38,7 @@
 | [test_readme.py](test_readme.py) | `app.core.readme` | README 下载表格生成/去重/保留行数、中英文表头保持、旧格式行丢弃、两表死链清理与幂等 |
 | [test_check_update.py](test_check_update.py) | `scripts/check_update.py` | tag 解析、缺失组合判断、`emit`（含完整 `sdk_version`）、`fetch_releases`、`main()` 三态与异常分支 |
 | [test_ci_report.py](test_ci_report.py) | `scripts/ci_report.py` | 运行摘要：全部通过、失败项与未执行项区分、失败日志尾部、问题用例提取 |
+| [test_docs_consistency.py](test_docs_consistency.py) | 文档与实现一致性 | 用例数 / 模块清单、workflow 参数与常量、README 下载表格规范与幂等、路径 / 链接 / 锚点、硬编码守卫、Release 说明契约 |
 | [test_ui_smoke.py](test_ui_smoke.py) | `app.ui.main_window` / `app.main` | 窗口默认值、配置收集、运行态切换、进度分段、结果面板（失败/取消/环境检测取消路径）、取消按钮恢复、标题样式刷新、版本拉取中安全关闭、非法配置不落盘、过期版本结果丢弃、配置损坏回退、日志目录失败提示、资源与样式加载 |
 | [test_worker_smoke.py](test_worker_smoke.py) | `app.workers.pipeline_worker` / `app.workers.catalog_worker` | 环境检查转发、成功/失败/取消/异常信号（携带结果对象）、日志与进度转发、清单版本拉取 |
 
@@ -60,6 +61,7 @@
 6. **失败信息可读**：断言尽量带上上下文（如 `f"进度应落在 92-100: {progress}"`），便于定位。
 7. **回归标记**：类/方法 docstring 中的 `P0/P1/P2/P3` 表示历史修复优先级，维护时保留可追溯性。
 8. **不为测试而测试**：断言必须触达生产代码；历史上出现过“测试内部自测 lambda”的无效用例，已删除。
+9. **文档一致性守卫**：[test_docs_consistency.py](test_docs_consistency.py) 校验文档声明的用例数 / 模块清单、workflow 参数与代码常量、README 下载表格规范与幂等、文档路径与链接；改动这些约定时同步更新文档与断言。
 
 ## 常用假对象（各文件内自带）
 
@@ -101,8 +103,9 @@ uv run coverage report --rcfile=../pyproject.toml -m
 ## CI 集成
 
 - `.github/workflows/test.yml` 在 push / PR 以及发版时运行：用
-  `uv sync --frozen --only-group dev` 安装检查工具（dev 组：ruff / mypy / coverage / nuitka），
-  再依次执行 ruff、`ruff format --check`、mypy、unittest 与覆盖率门禁。
+  `uv sync --frozen --only-group dev` 安装检查工具（dev 组：actionlint-py / ruff / mypy /
+  coverage / nuitka），再依次执行 ruff、`ruff format --check`、mypy、actionlint、unittest
+  与覆盖率门禁。
 - 发版工作流（`release.yml`）通过 `workflow_call` 复用同一份定义，`build` job 依赖
   其成功结果：测试或静态检查失败时不会消耗 Windows 构建机时。手动触发默认同样遵循
   版本检测结果（无更新时跳过 build / publish），需要忽略检测结果时勾选 `force_build`。
@@ -111,16 +114,16 @@ uv run coverage report --rcfile=../pyproject.toml -m
   `OK (skipped=40)`（本地 Windows 无 PySide6 时为 `skipped=39`）。这是有意取舍——Release 发布的
   是工具链压缩包，不含 GUI，冒烟用例不影响发布产物；这些用例在本地 `.venv` 中跑全量即可。
   显式开关保证即使 CI 将来误装了 PySide6，也不会静默执行 UI 用例。
-- 运行结束后会在 Actions 的 Summary 页输出逐项结果表（ruff / 格式 / mypy /
+- 运行结束后会在 Actions 的 Summary 页输出逐项结果表（ruff / 格式 / mypy / actionlint /
   单元测试 / 覆盖率）；失败项附带日志尾部，无需逐层展开日志即可判断问题。
 - 覆盖率门禁：`app/core` 与 `app/utils` 要求 100% 行覆盖（配置见根 `pyproject.toml`）。
-- 发布前建议用仓库根的 `.venv` 跑全量 350 个用例（含 39 个 UI / worker 冒烟）。
+- 发布前建议用仓库根的 `.venv` 跑全量 385 个用例（含 39 个 UI / worker 冒烟）。
 
 ## 常见问题
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| `Ran 350 tests ... OK (skipped=39)`（Windows）/ `skipped=40`（Linux CI） | 当前 Python 没有 PySide6，39 个 GUI 冒烟用例按设计跳过；Linux 上还会跳过 1 个仅 Windows 的 msiexec 用例（`test_extractor.py`）；换仓库根的 `.venv` 解释器即可全跑 |
+| `Ran 385 tests ... OK (skipped=39)`（Windows）/ `skipped=40`（Linux CI） | 当前 Python 没有 PySide6，39 个 UI / worker 冒烟用例按设计跳过；Linux 上还会跳过 1 个仅 Windows 的 msiexec 用例（`test_extractor.py`）；换仓库根的 `.venv` 解释器即可全跑 |
 | `ModuleNotFoundError: PySide6` | 用仓库根的 `.venv` 运行，或在仓库根执行 `uv sync` 安装依赖 |
 | Windows 上 `test_ui_smoke` 创建窗口失败 | 确认未被外部修改 `QT_QPA_PLATFORM`；模块会自动设为 `offscreen` |
 | 测试间偶发 “QThread destroyed while running” | 不要对 `PipelineWorker` 调用 `start()`；冒烟测试直接调用 `run()` |

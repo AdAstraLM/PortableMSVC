@@ -37,6 +37,7 @@ Issues = "https://github.com/AdAstraLM/PortableMSVC/issues"
 # 开发/打包依赖：uv sync 默认安装 dev 组
 [dependency-groups]
 dev = [
+    "actionlint-py>=1.7.12",
     "coverage>=7.6",
     "mypy>=2.5.0",
     "nuitka>=4.4.4",

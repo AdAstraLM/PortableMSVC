@@ -27,6 +27,7 @@ from app.core.readme import (  # noqa: E402
     build_badge_json,
     build_row,
     prune_known_tags,
+    table_tags,
     tag_version,
     update_download_table,
 )
@@ -65,6 +66,11 @@ def main() -> int:
         help="仅按 --known-tags 清理所有表格中的死链行，不新增/替换行（需配合 --known-tags）",
     )
     ap.add_argument(
+        "--verify-known-tags",
+        action="store_true",
+        help="仅校验表格中所有行链接都指向 --known-tags 中的现存 Release（需配合 --known-tags）",
+    )
+    ap.add_argument(
         "--badge",
         default="",
         help="徽章 JSON 路径；提供后写入纯版本号，供 shields endpoint 徽章读取",
@@ -74,6 +80,17 @@ def main() -> int:
     known = None
     if args.known_tags is not None:
         known = {t.strip() for t in args.known_tags.split(",") if t.strip()}
+    if args.verify_known_tags:
+        if known is None:
+            print("[readme] --verify-known-tags 需要提供 --known-tags", file=sys.stderr)
+            return 1
+        path = Path(args.readme)
+        dead = sorted(set(table_tags(path.read_text(encoding="utf-8"))) - known)
+        if dead:
+            print(f"[readme] 表格存在指向不存在 Release 的死链: {', '.join(dead)}", file=sys.stderr)
+            return 1
+        print(f"[readme] 表格链接全部指向现存 Release: {path}")
+        return 0
     if args.prune_only:
         if known is None:
             print("[readme] --prune-only 需要提供 --known-tags", file=sys.stderr)

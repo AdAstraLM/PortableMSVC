@@ -6,8 +6,15 @@
 
 from __future__ import annotations
 
+import contextlib
+import importlib.util
+import io
 import json
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from app.core.readme import (
     ReadmeTableError,
@@ -20,10 +27,20 @@ from app.core.readme import (
     row_tag,
     table_combo,
     table_markers,
+    table_tags,
     tag_version,
     update_download_table,
     vs_display_name,
 )
+
+ROOT = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location(
+    "update_readme_releases", ROOT / "scripts" / "update_readme_releases.py"
+)
+if _spec is None or _spec.loader is None:  # pragma: no cover - 仓库结构固定
+    raise RuntimeError("无法加载 update_readme_releases.py")
+update_readme_releases = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(update_readme_releases)
 
 HEADER_ZH = "| VC | Windows SDK | Visual Studio | 架构 | 体积 | 发布日期 | 下载 |"
 DIVIDER_ZH = "|---|---|---|---|---|---|---|"
@@ -304,6 +321,25 @@ class UpdateTableTest(unittest.TestCase):
             update_download_table(only_x86, NEW_ARM, targets="x64,arm64")
 
 
+class TableTagsTest(unittest.TestCase):
+    """table_tags：按顺序提取表格中所有数据行的 Release tag（忽略占位空行）。"""
+
+    def test_extracts_tags_in_table_order(self):
+        self.assertEqual(
+            table_tags(SAMPLE),
+            ["msvc-14.50.35717-x64_x86", "msvc-14.50.35717-x64_arm64"],
+        )
+
+    def test_ignores_rows_without_release_link(self):
+        text = SAMPLE.replace(
+            "| [.7z](../../releases/tag/msvc-14.50.35717-x64_x86) |", "| 无链接 |"
+        )
+        self.assertEqual(table_tags(text), ["msvc-14.50.35717-x64_arm64"])
+
+    def test_no_tables_returns_empty(self):
+        self.assertEqual(table_tags("# 没有表格\n"), [])
+
+
 class PruneKnownTagsTest(unittest.TestCase):
     """prune_known_tags：不新增行，仅按现存 Release 清理所有表格的死链。"""
 
@@ -332,6 +368,46 @@ class PruneKnownTagsTest(unittest.TestCase):
         pruned = prune_known_tags(SAMPLE, set())
         self.assertEqual(data_rows(pruned, "x64,x86"), [])
         self.assertEqual(data_rows(pruned, "x64,arm64"), [])
+
+
+class VerifyKnownTagsCliTest(unittest.TestCase):
+    """update_readme_releases.py --verify-known-tags：提交前死链断言。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.readme = Path(self.tmp.name) / "README.md"
+        self.readme.write_text(SAMPLE, encoding="utf-8")
+
+    def _run(self, *args: str) -> tuple[int, str]:
+        argv = ["update_readme_releases.py", "--readme", str(self.readme), *args]
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(sys, "argv", argv),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            rc = update_readme_releases.main()
+        return rc, out.getvalue() + err.getvalue()
+
+    def test_all_tags_known_passes(self):
+        rc, output = self._run(
+            "--verify-known-tags",
+            "--known-tags",
+            "msvc-14.50.35717-x64_x86,msvc-14.50.35717-x64_arm64",
+        )
+        self.assertEqual(rc, 0)
+        self.assertIn("全部指向现存 Release", output)
+
+    def test_dead_link_fails(self):
+        rc, output = self._run("--verify-known-tags", "--known-tags", "msvc-14.50.35717-x64_x86")
+        self.assertEqual(rc, 1)
+        self.assertIn("msvc-14.50.35717-x64_arm64", output)
+
+    def test_requires_known_tags(self):
+        rc, output = self._run("--verify-known-tags")
+        self.assertEqual(rc, 1)
+        self.assertIn("需要提供 --known-tags", output)
 
 
 if __name__ == "__main__":

@@ -236,19 +236,19 @@ cd PortableMSVC                   # all commands below run in the app folder
 # certificate errors; UI / worker smoke tests need PySide6 and skip when missing)
 python -m unittest discover -s tests -q
 
-# all 14 modules
-python -m unittest tests.test_check_update tests.test_ci_report tests.test_downloader \
-                  tests.test_environment tests.test_extractor tests.test_logger \
-                  tests.test_manifest tests.test_models tests.test_packager \
-                  tests.test_pipeline tests.test_pipeline_run tests.test_readme \
-                  tests.test_ui_smoke tests.test_worker_smoke -v
+# all 15 modules
+python -m unittest tests.test_check_update tests.test_ci_report tests.test_docs_consistency \
+                  tests.test_downloader tests.test_environment tests.test_extractor \
+                  tests.test_logger tests.test_manifest tests.test_models \
+                  tests.test_packager tests.test_pipeline tests.test_pipeline_run \
+                  tests.test_readme tests.test_ui_smoke tests.test_worker_smoke -v
 ```
 
 > Coverage: CAB name extraction from MSI, download verification/retries and certificate fallback,
 > pipeline backup/cancel/progress, script rendering, packager subprocess timeout and cancel, manifest
 > hardening, SDK version parsing/normalization/matching and dynamic major versions, zip extraction
 > cancellation, README table sync, log writing/rotation, environment checks, version-check script,
-> CI summary generation and config validation. Use the interpreter from the repository-root `.venv` (activate it, or call
+> CI summary generation, docs/implementation consistency (counts / module lists / tables / links / contracts) and config validation. Use the interpreter from the repository-root `.venv` (activate it, or call
 > `..\.venv\Scripts\python.exe`), or `uv run python ...`. See
 > [tests/README.md](PortableMSVC/tests/README.md) for the full test index.
 
@@ -296,15 +296,16 @@ archive and publishes it to GitHub Releases:
   CMake+Ninja (when an x64/x86 target is selected) and invokes signtool / nmake; any failure
   aborts the release so a "complete but unusable" package is never published
 - **Quality gates**: `test.yml` runs on push / PR and before every release (ruff lint / format /
-  mypy / non-GUI tests / coverage); the build job does not start when it fails. GUI / worker
-  smoke tests run locally in `.venv`
+  mypy / actionlint / non-GUI tests / coverage); the build job does not start when it fails. GUI /
+  worker smoke tests run locally in `.venv`
 - **Publish**: every architecture combo becomes its own release (archive only; GitHub shows its
   SHA-256 digest next to the asset), with the combo encoded in the tag so packages never overwrite
   each other
 - **Write-back and cleanup**: after all builds finish, a final job first prunes releases beyond the
   6 most recent ones, then updates both READMEs' download tables and prunes dead links in both
   tables against existing releases (idempotent per tag, no commit when unchanged; dead links are
-  pruned even when no new row is written), so the tables only link to existing releases
+  pruned even when no new row is written), and asserts every row links to an existing release
+  before committing
 
 Release tags use the form `msvc-<full MSVC version>-<arch combo>` (e.g.
 `msvc-14.51.36231-x64_x86`, `msvc-14.51.36231-x64_arm64`). After a successful publish only the
@@ -329,8 +330,8 @@ Manual dispatch (Actions → 每月 MSVC 便携版自动发布 → Run workflow)
 Manual dispatch follows the same detection gate as scheduled runs by default, but builds only the
 combo(s) selected in `targets`: it builds them only when the check reports an update or missing
 combo (`true`); when there is no update, it runs only the quality checks (ruff / format / mypy /
-unit tests / coverage) and the version check (usually finishes within half a minute, excluding
-runner queueing) without using a Windows runner or touching Releases/READMEs.
+actionlint / unit tests / coverage) and the version check (usually finishes within half a minute,
+excluding runner queueing) without using a Windows runner or touching Releases/READMEs.
 To switch architecture combos, re-publish a version, or ignore the detection result (including a
 failed check), enable `force_build`; publishing still skips rebuilding when a release with the same
 tag already exists and passes asset validation (idempotent).

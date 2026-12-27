@@ -4,7 +4,8 @@
 #   - Release 发布的是工具链压缩包，不含 GUI，UI 冒烟用例不影响发布产物；
 #   - PySide6 全家桶体积大，为 39 个冒烟用例占用带宽与 runner 时间不划算；
 #   - UI / worker 用例在本地 .venv（已装 PySide6）跑全量，缺失时自动跳过。
-# 因此 CI 只安装 dev 组（ruff / mypy / coverage / nuitka），跳过项目运行依赖。
+# 因此 CI 只安装 dev 组（ruff / mypy / coverage / nuitka / actionlint-py），跳过项目运行依赖。
+# actionlint-py 构建时从 GitHub Release 下载官方 actionlint 二进制并校验 SHA256。
 #
 # 结果呈现：各检查步骤都保留日志并 continue-on-error，最后一步把逐项结果
 # 写入运行摘要（$GITHUB_STEP_SUMMARY），失败项附带日志尾部；任一失败时该步返回 1。
@@ -88,6 +89,17 @@ jobs:
           cat mypy.log
           exit $rc
 
+      # GitHub Actions 静态检查：workflow 语法、表达式与内嵌 shell 的常见错误
+      - name: actionlint 工作流检查
+        id: actionlint
+        continue-on-error: true
+        run: |
+          set +e
+          uv run --no-sync actionlint -oneline > PortableMSVC/actionlint.log 2>&1
+          rc=$?
+          cat PortableMSVC/actionlint.log
+          exit $rc
+
       # core / utils 是项目的质量基线：要求 100% 行覆盖。
       # --rcfile 指向仓库根的 pyproject.toml（覆盖率配置不在应用目录内）。
       - name: 单元测试（非 GUI，Qt 用例自动跳过）
@@ -122,6 +134,7 @@ jobs:
           RUFF: ${{ steps.ruff.outcome }}
           RUFF_FORMAT: ${{ steps.ruff_format.outcome }}
           MYPY: ${{ steps.mypy.outcome }}
+          ACTIONLINT: ${{ steps.actionlint.outcome }}
           UNITTEST: ${{ steps.unittest.outcome }}
           COVERAGE: ${{ steps.coverage.outcome }}
         run: python3 scripts/ci_report.py >> "$GITHUB_STEP_SUMMARY"

@@ -10,6 +10,8 @@
 
 - CI：push / PR 自动运行 ruff（lint 与格式检查）、mypy、单元测试与覆盖率门禁，发版流程复用同一份配置
 - CI 运行摘要在 Actions Summary 页逐项展示通过/失败，失败项附带日志尾部
+- CI：新增文档一致性测试（用例数 / 模块清单、workflow 参数与常量、README 下载表格规范与幂等、文档路径与链接、硬编码守卫）
+- CI：新增 actionlint 工作流静态检查；发版同步 README 时在提交前断言所有行链接指向现存 Release
 - CI：新增 Actions 历史运行记录定期清理（每月 1 日清理 90 天前的已完成记录，可手动指定保留天数 / dry-run）
 - CI：Dependabot 升级 PR 统一指向 `dev`，CI 通过后自动 squash 合并并删除源分支
 - 发布前产物自检：用生成的工具链真实编译 hello.cpp，并验证 CMake+Ninja / signtool / nmake

@@ -26,6 +26,7 @@ ALL_ENV = {
     "RUFF": "success",
     "RUFF_FORMAT": "success",
     "MYPY": "success",
+    "ACTIONLINT": "success",
     "UNITTEST": "success",
     "COVERAGE": "success",
 }
@@ -47,12 +48,13 @@ class BuildReportTest(unittest.TestCase):
         self.assertTrue(ok)
         self.assertIn("| 检查项 | 结果 | 详情 |", report)
         self.assertIn("| ruff lint | 通过 | — |", report)
+        self.assertIn("| actionlint | 通过 | — |", report)
         self.assertIn("| 单元测试 | 通过 | 350 个用例：310 通过，40 跳过 |", report)
         self.assertIn(
             "| 覆盖率 | 通过 | 1376 条语句，0 条未覆盖，覆盖率 100.0%（app/core、app/utils） |",
             report,
         )
-        self.assertIn("**结论**：全部通过（5 / 5）", report)
+        self.assertIn("**结论**：全部通过（6 / 6）", report)
         self.assertNotIn("问题用例", report)
 
     def test_failure_and_skipped_distinguished(self):
@@ -63,7 +65,7 @@ class BuildReportTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("| ruff lint | 失败 | — |", report)
         self.assertIn("| ruff format | 未执行 | — |", report)
-        self.assertIn("**结论**：通过 3 / 5；失败项 ruff lint；未执行项 ruff format", report)
+        self.assertIn("**结论**：通过 4 / 6；失败项 ruff lint；未执行项 ruff format", report)
         self.assertIn("E501 line too long", report)
 
     def test_cancelled_label_and_conclusion(self):
@@ -72,7 +74,7 @@ class BuildReportTest(unittest.TestCase):
             report, ok = ci_report.build_report(self.tmp)
         self.assertFalse(ok)
         self.assertIn("| mypy | 已取消 | — |", report)
-        self.assertIn("**结论**：通过 4 / 5；已取消项 mypy", report)
+        self.assertIn("**结论**：通过 5 / 6；已取消项 mypy", report)
 
     def test_main_returns_nonzero_when_skipped(self):
         env = dict(ALL_ENV, MYPY="skipped")
@@ -131,7 +133,8 @@ class BuildReportTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("| ruff lint | 未执行 | — |", report)
         self.assertIn(
-            "**结论**：通过 0 / 5；未执行项 ruff lint、ruff format、mypy、单元测试、覆盖率", report
+            "**结论**：通过 0 / 6；未执行项 ruff lint、ruff format、mypy、actionlint、单元测试、覆盖率",
+            report,
         )
 
 

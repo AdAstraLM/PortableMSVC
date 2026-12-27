@@ -1,8 +1,8 @@
 # 每月自动检测 MSVC 最新版本，有更新则构建便携版并发布 GitHub Release
 #
 # 流程：
-#   0. test job（复用 test.yml，ubuntu）：ruff / 格式 / mypy / 测试（非 GUI）/ 覆盖率门禁，
-#      失败时 build 根本不启动；
+#   0. test job（复用 test.yml，ubuntu）：ruff / 格式 / mypy / actionlint / 测试（非 GUI）/
+#      覆盖率门禁，失败时 build 根本不启动；
 #   1. check job（ubuntu，轻量）：解析 VS 通道清单取最新 MSVC 版本，
 #      并算出该版本还缺哪些架构组合（上次失败/未发布的组合会自动补建）；
 #   2. 有更新时才触发 build job（windows，重活）：
@@ -195,7 +195,7 @@ jobs:
 
           ### 触发行为
           - **自动触发（schedule）**：仅当检测结果为 `true` 且质量检查通过时启动构建，且只构建缺失的组合；无更新时不占用 Windows runner。某个组合构建失败后，下次自动触发会自动补建该组合。
-          - **手动触发（workflow_dispatch）**：默认与自动触发一致，只有检测结果为 `true` 且质量检查通过时才构建所选组合；无更新时只跑质量检查（ruff lint / ruff format / mypy / 单元测试 / 覆盖率）与版本检测，不构建、不发布、不改 README，也不占用 Windows runner。
+          - **手动触发（workflow_dispatch）**：默认与自动触发一致，只有检测结果为 `true` 且质量检查通过时才构建所选组合；无更新时只跑质量检查（ruff lint / ruff format / mypy / actionlint / 单元测试 / 覆盖率）与版本检测，不构建、不发布、不改 README，也不占用 Windows runner。
           - **强制构建（workflow_dispatch + `force_build`）**：忽略检测结果（含 `false` / `error`），在质量检查通过后强制构建所选组合；适用于更换架构组合、补发版本或验证 Windows 构建流程，发布阶段若同名 Release 已存在且附件校验通过，则跳过重建（幂等）。
 
           </details>
@@ -577,6 +577,16 @@ jobs:
               echo "本次没有可同步的新行，仅按现存 Release 清理两张表的死链"
               apply_prune_only
             fi
+            # 提交前断言：两张表的所有行链接都必须指向现存 Release（防止同步后仍残留死链）
+            for readme in README.md README.en.md; do
+              if ! python PortableMSVC/scripts/update_readme_releases.py \
+                --readme "$readme" \
+                --verify-known-tags \
+                --known-tags "$known"; then
+                echo "README 表格存在死链，未提交：$readme" >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
+            done
             git add README.md README.en.md badges/release.json
             if git diff --cached --quiet; then
               echo "README 表格无变化，跳过提交"

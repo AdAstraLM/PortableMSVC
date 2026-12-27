@@ -4,10 +4,10 @@
   python3 scripts/ci_report.py >> "$GITHUB_STEP_SUMMARY"
 
 输入：
-- 环境变量 RUFF / RUFF_FORMAT / MYPY / UNITTEST / COVERAGE：对应步骤的 outcome
+- 环境变量 RUFF / RUFF_FORMAT / MYPY / ACTIONLINT / UNITTEST / COVERAGE：对应步骤的 outcome
   （success / failure / skipped / cancelled）；
-- 当前目录下的日志文件：ruff.log / ruff-format.log / mypy.log / unittest.log /
-  coverage.log（各步骤用重定向生成，失败时也保留输出）。
+- 当前目录下的日志文件：ruff.log / ruff-format.log / mypy.log / actionlint.log /
+  unittest.log / coverage.log（各步骤用重定向生成，失败时也保留输出）。
 
 输出：Markdown 摘要（检查项表格 + 结论 + 问题用例列表 + 失败/未执行项日志尾部）。
 任一检查未通过、被取消或未执行时返回 1，让 job 失败。
@@ -37,6 +37,7 @@ CHECKS = (
     ("ruff lint", "RUFF", "ruff.log"),
     ("ruff format", "RUFF_FORMAT", "ruff-format.log"),
     ("mypy", "MYPY", "mypy.log"),
+    ("actionlint", "ACTIONLINT", "actionlint.log"),
     ("单元测试", "UNITTEST", "unittest.log"),
     ("覆盖率", "COVERAGE", "coverage.log"),
 )

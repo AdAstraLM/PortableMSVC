@@ -198,6 +198,19 @@ def prune_known_tags(text: str, known_tags: set[str]) -> str:
     return _TABLE_BLOCK_RE.sub(_replace, text)
 
 
+def table_tags(text: str) -> list[str]:
+    """按表格出现顺序提取所有数据行链接中的 Release tag（跳过占位空行）。"""
+    tags: list[str] = []
+    for match in _TABLE_BLOCK_RE.finditer(text):
+        combo = match.group(2).replace("_", ",")
+        _label, header, _divider = _table_head(match.group(3), combo)
+        for row in _data_rows(match.group(3), header):
+            tag = row_tag(row)
+            if tag:
+                tags.append(tag)
+    return tags
+
+
 def update_download_table(
     text: str,
     new_row: str,
