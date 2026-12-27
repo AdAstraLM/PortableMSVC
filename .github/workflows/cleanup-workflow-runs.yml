@@ -1,0 +1,116 @@
+# 定期清理 Actions 历史运行记录：每月 1 日自动删除 30 天前的已完成记录，
+# 避免 All workflows 列表与日志/产物无限累积。
+#
+# 说明：
+#   - GitHub Actions 的 cron 无法严格表达“每 30 天”，这里按每月 1 日 03:00 UTC 执行（约 30 天）；
+#   - 只删除 status=completed 且创建时间早于保留期的记录，运行中/排队中的不会动；
+#   - 删除运行记录会同时删除其日志与产物，但不影响 Release、tag 与代码；
+#   - workflow_dispatch 可手动执行，支持自定义保留天数（0 = 删除全部已完成记录）与 dry_run。
+name: 清理 Actions 历史记录
+
+on:
+  schedule:
+    - cron: "0 3 1 * *"   # 每月 1 日 03:00 UTC（约每 30 天）
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 保留最近多少天的运行记录（0 表示删除全部已完成记录）
+        required: false
+        default: "30"
+        type: string
+      dry_run:
+        description: 仅列出将被删除的记录，不实际删除
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  actions: write
+
+# 同一时间只允许一个清理任务运行
+concurrency:
+  group: cleanup-workflow-runs
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: 清理过期的 Actions 运行记录
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 删除过期运行记录
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DAYS: ${{ inputs.days || '30' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$DAYS" =~ ^[0-9]+$ ]]; then
+            echo "::error::days 必须是非负整数，收到: $DAYS"
+            exit 1
+          fi
+          if [ "$DAYS" -eq 0 ]; then
+            cutoff="9999-12-31T23:59:59Z"
+            desc="全部已完成记录"
+          else
+            cutoff=$(date -u -d "${DAYS} days ago" +%Y-%m-%dT%H:%M:%SZ)
+            desc="${cutoff} 之前（保留最近 ${DAYS} 天）"
+          fi
+          echo "清理范围: ${desc}"
+
+          # 先收集所有待删除的 run id（仅 completed），再逐个删除，避免边翻页边删除
+          if ! list=$(gh api --paginate "/repos/$REPO/actions/runs?per_page=100" \
+            --jq ".workflow_runs[] | select(.status == \"completed\" and .created_at < \"$cutoff\") | .id"); then
+            echo "::error::获取 workflow 运行记录失败"
+            exit 1
+          fi
+          ids=()
+          if [ -n "$list" ]; then
+            mapfile -t ids <<< "$list"
+          fi
+
+          total=${#ids[@]}
+          echo "待删除运行记录数: $total"
+          if [ "$total" -eq 0 ]; then
+            echo "没有需要清理的运行记录"
+            {
+              echo "## Actions 历史记录清理"
+              echo "- 保留策略: ${desc}"
+              echo "- 待删除: 0"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          deleted=0
+          failed=0
+          for id in "${ids[@]}"; do
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "[dry-run] 将删除 run $id"
+              continue
+            fi
+            if gh api -X DELETE "/repos/$REPO/actions/runs/$id" >/dev/null 2>&1; then
+              deleted=$((deleted + 1))
+            else
+              echo "::warning::删除 run $id 失败，继续处理其余记录"
+              failed=$((failed + 1))
+            fi
+          done
+
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "dry-run 完成：共列出 $total 条待删除记录，未实际删除"
+          else
+            echo "清理完成：删除 $deleted 条，失败 $failed 条"
+          fi
+          {
+            echo "## Actions 历史记录清理"
+            echo "- 保留策略: ${desc}"
+            echo "- 待删除: $total"
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "- 模式: dry-run（未实际删除）"
+            else
+              echo "- 已删除: $deleted"
+              echo "- 失败: $failed"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$failed" -eq 0 ]
