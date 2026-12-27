@@ -431,12 +431,10 @@ jobs:
 
           # 每次 run 的 checkout 固定在触发时的 SHA；若期间已有别的 run 更新过 README，
           # 直接 rebase 会在表格同一位置插行而冲突（曾导致 arm64 行静默丢失）。
-          # 因此每轮都先对齐远端最新 dev 再生成表格，推送冲突则整轮重试。
-          # 注意：main 受规则集保护（必须通过 PR 合并），因此 README 更新推送到 dev，
-          # 随后续 dev→main 合并一起进入 main。
+          # 因此每轮都先对齐远端最新 main 再生成表格，推送冲突则整轮重试。
           for attempt in 1 2 3; do
-            git fetch origin dev
-            git reset --hard origin/dev
+            git fetch origin main
+            git reset --hard origin/main
             apply_rows
             git add README.md README.en.md badges/release.json
             if git diff --cached --quiet; then
@@ -445,8 +443,8 @@ jobs:
             fi
             git commit -m "docs: 同步 README 下载表格（${tags[*]}）"
             # 生成期间若他人又提交，pull --rebase 仍可能冲突：此时回滚整轮重来
-            if git pull --rebase --autostash origin dev && git push origin HEAD:dev; then
-              echo "README 表格已更新并推送到 dev（随后续 dev→main 合并进入 main）"
+            if git pull --rebase --autostash && git push; then
+              echo "README 表格已更新并推送"
               exit 0
             fi
             echo "第 $attempt 次同步失败（并发提交冲突），回滚后重试"
