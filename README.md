@@ -34,8 +34,9 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-2ea043">
 </p>
 
-> **说明**：本仓库发布的是构建产物，不是微软官方安装包。清单与组件均来自微软官方
-> `aka.ms` 渠道并经 https 获取，所有组件包逐个 SHA256 校验；使用前需接受 Visual Studio 许可协议。
+> **说明**：本仓库发布的是构建产物，不是微软官方安装包。清单通过微软官方 `aka.ms`
+> 渠道获取，组件按清单中的微软官方 https 地址（如 `download.visualstudio.microsoft.com`）下载，
+> 所有组件包逐个 SHA256 校验；使用前需接受 Visual Studio 许可协议。
 
 直接解析微软官方 `aka.ms` 通道清单，下载 MSVC 编译器与 Windows SDK，解包瘦身成绿色目录，
 生成 `setup_*.bat` 环境脚本，并可打包为压缩包分发。**无需安装 Visual Studio，无需管理员
@@ -170,8 +171,8 @@ PortableMSVC/                     # 仓库根
     └── build_nuitka.py         # Nuitka 一键打包脚本
 ```
 
-> 运行产物（工具链根目录 `PortableMSVC/`、`downloads/` 下载缓存、压缩包与备份）生成在界面里
-> 配置的输出目录下，默认是程序所在目录；重复构建时旧 `PortableMSVC/` 会先备份为
+> 运行产物（工具链根目录 `PortableMSVC/`、`downloads/` 下载缓存、压缩包与备份、`logs/app.log` 运行日志）
+> 生成在界面里配置的输出目录下，默认是程序所在目录；重复构建时旧 `PortableMSVC/` 会先备份为
 > `PortableMSVC.bak-<时间戳>/` 再重建（仅保留最近 2 份）。
 
 ## 开发运行
@@ -289,5 +290,5 @@ Release 创建时间倒序取前 6 个，手动构建非标准组合产生的 Re
 
 - **版本变更**：应用 / 界面变更见 [CHANGELOG.md](CHANGELOG.md)，工具链构建包见 [Releases](../../releases)
 - **许可协议**：使用前需接受 Visual Studio 许可协议（界面内默认已勾选，可取消）
-- **来源与校验**：清单与组件来自微软官方 aka.ms 渠道并经 https 获取，所有组件包逐个 SHA256 校验
+- **来源与校验**：清单通过微软官方 aka.ms 渠道获取，组件按清单中的微软官方 https 地址下载，所有组件包逐个 SHA256 校验
 - **许可类型**：本仓库代码以 [MIT](LICENSE) 协议开源

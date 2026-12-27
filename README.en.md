@@ -34,9 +34,10 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-2ea043">
 </p>
 
-> **Note**: this repository ships build artifacts, not a Microsoft installer. Manifests and
-> payloads are fetched from Microsoft's official `aka.ms` channels over https, and every payload
-> is verified with SHA256; the Visual Studio license terms apply.
+> **Note**: this repository ships build artifacts, not a Microsoft installer. Manifests are
+> fetched from Microsoft's official `aka.ms` channels over https, payloads are downloaded from the
+> Microsoft URLs listed in those manifests (e.g. `download.visualstudio.microsoft.com`), and every
+> payload is verified with SHA256; the Visual Studio license terms apply.
 
 The tool resolves the official `aka.ms` channel manifest, downloads the MSVC compiler and the
 Windows SDK, unpacks and trims them into a green (portable) directory, renders `setup_*.bat`
@@ -194,9 +195,9 @@ PortableMSVC/                     # repository root
     └── build_nuitka.py         # one-shot Nuitka packaging script
 ```
 
-> Build artifacts (the toolchain root `PortableMSVC/`, the `downloads/` cache, archives and
-> backups) are written under the output directory configured in the GUI, which defaults to the
-> program folder. On rebuild the previous `PortableMSVC/` is renamed to
+> Build artifacts (the toolchain root `PortableMSVC/`, the `downloads/` cache, archives, backups and
+> the `logs/app.log` run log) are written under the output directory configured in the GUI, which
+> defaults to the program folder. On rebuild the previous `PortableMSVC/` is renamed to
 > `PortableMSVC.bak-<timestamp>/` first (only the latest 2 backups are kept).
 
 ## Development
@@ -345,6 +346,7 @@ scheduled run to build the missing one).
 
 - **Changelog**: app / UI changes are recorded in [CHANGELOG.md](CHANGELOG.md); toolchain packages are published in [Releases](../../releases)
 - **License terms**: accept the Visual Studio license before use (pre-checked in the GUI; you can uncheck it)
-- **Source and verification**: manifests and payloads come from Microsoft's official aka.ms channels
-  over https, and every payload is verified with SHA256
+- **Source and verification**: manifests come from Microsoft's official aka.ms channels; payloads
+  are downloaded from the Microsoft URLs listed in those manifests; every payload is verified with
+  SHA256
 - **Code license**: this repository's source code is released under the [MIT](LICENSE) license

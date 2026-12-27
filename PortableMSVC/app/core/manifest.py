@@ -207,16 +207,3 @@ class VSCatalog:
                 if needle in (payload.get("fileName") or "").lower():
                     return payload
         return None
-
-    def license_url(self) -> str:
-        """返回 VS 产品许可协议地址。"""
-        item = _first(
-            self.channel["channelItems"],
-            lambda x: x["id"] == "Microsoft.VisualStudio.Product.BuildTools",
-        )
-        if item is None:
-            return "https://visualstudio.microsoft.com/license-terms/"
-        resource = _first(item.get("localizedResources", []), lambda x: x["language"] == "en-us")
-        return (
-            resource["license"] if resource else "https://visualstudio.microsoft.com/license-terms/"
-        )

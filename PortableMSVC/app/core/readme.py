@@ -20,8 +20,6 @@ import re
 
 from .common import version_key
 
-# 两个标准架构组合，各自一张表；其它组合按是否含 arm64 归入其中一张
-TABLE_COMBOS = ("x64,x86", "x64,arm64")
 DEFAULT_KEEP = 3  # 每张表保留的版本数
 DEFAULT_TARGETS = "x64,x86"
 TABLE_HEADER = "| VC | Windows SDK | Visual Studio | 架构 | 体积 | 发布日期 | 下载 |"
@@ -64,9 +62,10 @@ def format_targets(targets: str) -> str:
 def vs_display_name(msvc_version: str, channel: str = "") -> str:
     """按 MSVC 主次版本推断对应的 Visual Studio 名称。
 
-    14.2x → VS2019，14.3x / 14.4x → VS2022，14.5x 及以上 → VS2026；
-    版本号无法解析时回退到通道名。用版本号而非通道名判断，是因为自动发布
-    通常走 latest 通道，拿不到 "2026" / "2022" 这样的具体名称。
+    版本号形如 14.x 时：x >= 50 → VS2026，30 <= x < 50 → VS2022，其余 → VS2019；
+    无法解析时回退到通道名（通道为空或 latest 时返回通用名称 "Visual Studio"）。
+    用版本号而非通道名判断，是因为自动发布通常走 latest 通道，拿不到 "2026" / "2022"
+    这样的具体名称。
     """
     parts = msvc_version.split(".")
     if len(parts) >= 2 and parts[0] == "14" and parts[1].isdigit():

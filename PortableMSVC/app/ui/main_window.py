@@ -38,12 +38,14 @@ from ..utils import logger
 from ..workers.catalog_worker import CatalogWorker
 from ..workers.pipeline_worker import PipelineWorker
 
-LICENSE_URL = "https://visualstudio.microsoft.com/license-terms/"
+LICENSE_URL = (
+    "https://visualstudio.microsoft.com/license-terms/"  # 静态官方许可地址（与 Release 说明一致）
+)
 
 # 流水线 6 个阶段（名称 + 进度百分比区间）
 # 与 pipeline 实际进度对齐：清单 2 → MSVC 下载 10-55 → SDK 下载 55-80 →
 # cab 下载 80-83 → 附加组件(CMake/Ninja/vcpkg) 83-84 → 解包 84-86 → 整理瘦身 86-90
-# → 打包 90-100（7z 实时 92-100）
+# → 生成环境脚本 90-92 → 打包 92-100（7z 实时映射 92-100）
 STAGES = [
     ("配置", 0, 2),
     ("下载", 2, 84),
@@ -126,7 +128,7 @@ class MainWindow(QWidget):
 
         root.addWidget(self._build_header())
 
-        # 配置区：两列网格（输出目录 | 版本与架构，选项横跨）
+        # 配置区：两列网格（输出目录 | 选项，版本与架构横跨）
         self.config_area = QFrame()
         self.config_area.setObjectName("configArea")
         config_layout = QGridLayout(self.config_area)
@@ -715,7 +717,8 @@ class MainWindow(QWidget):
             ret = QMessageBox.question(
                 self,
                 "目录已存在",
-                f"输出目录中已存在 {TOOLCHAIN_DIR_NAME} 文件夹，是否覆盖后重新生成？",
+                f"输出目录中已存在 {TOOLCHAIN_DIR_NAME} 文件夹，"
+                f"将先备份为 {TOOLCHAIN_DIR_NAME}.bak-<时间戳> 并重新生成，是否继续？",
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No,
             )

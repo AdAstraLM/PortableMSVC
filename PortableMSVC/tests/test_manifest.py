@@ -421,21 +421,5 @@ class PackageSelectTest(unittest.TestCase):
         self.assertIsNone(self._catalog({}).package("absent"))
 
 
-class LicenseUrlTest(unittest.TestCase):
-    """license_url()：取 BuildTools 组件的英文许可地址，缺项时回退。"""
-
-    def _catalog(self, channel: dict) -> VSCatalog:
-        obj = VSCatalog.__new__(VSCatalog)
-        obj.channel = channel
-        return obj
-
-    def test_license_from_channel(self):
-        self.assertEqual(self._catalog(CHANNEL).license_url(), "https://lic")
-
-    def test_fallback_when_missing(self):
-        url = self._catalog({"channelItems": []}).license_url()
-        self.assertTrue(url.startswith("https://visualstudio.microsoft.com/"))
-
-
 if __name__ == "__main__":
     unittest.main()
