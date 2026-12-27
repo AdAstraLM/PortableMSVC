@@ -90,6 +90,9 @@ jobs:
           }
 
           if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "DEBUG gh: $(gh --version | head -n1)"
+            echo "DEBUG list:"
+            gh pr list --repo "$REPO" --state open --limit 100 --json number,author || echo "DEBUG list failed rc=$?"
             # 手动扫描：处理所有已通过 CI 的打开中 Dependabot PR
             for num in $(gh pr list --repo "$REPO" --state open --limit 100 --json number,author \
               --jq '.[] | select(.author.login == "dependabot" or .author.login == "dependabot[bot]") | .number'); do
