@@ -56,7 +56,8 @@ class RunFlowTest(unittest.TestCase):
         )
         self.catalog.package.return_value = {"version": "14.42.34433.0"}
         self.catalog.resolve_sdk.return_value = (
-            "microsoft.visualstudio.component.windows11sdk.26100"
+            "10.0.26100.0",
+            "microsoft.visualstudio.component.windows11sdk.26100",
         )
 
     def tearDown(self):
@@ -86,6 +87,7 @@ class RunFlowTest(unittest.TestCase):
         self.assertEqual(result.msvc_version, "14.42")
         self.assertEqual(result.manifest_version, "14.42.34433")
         self.assertEqual(result.sdk_version, "10.0.26100.0")
+        self.assertEqual(p.sdk_version, "10.0.26100.0")
         self.assertEqual(result.archive, archive)
         self.assertEqual(result.setup_bats, [p.msvc_dir / "setup_x64.bat"])
         self.assertEqual(p.calls, ["msvc", "sdk", "post", "bats"])

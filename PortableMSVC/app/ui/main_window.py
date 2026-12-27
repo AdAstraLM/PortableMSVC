@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..core import environment
+from ..core.common import sdk_version_matches
 from ..core.models import ALL_TARGETS, TOOLCHAIN_DIR_NAME, EnvCheck, PipelineConfig, PipelineResult
 from ..utils import logger
 from ..workers.catalog_worker import CatalogWorker
@@ -72,21 +73,17 @@ def _settings_file() -> Path:
     return Path(fallback) / "PortableMSVC.ini"
 
 
-def _sdk_build(value: str) -> str:
-    """完整 SDK 版本号（10.0.26100.0）归一化为 build 号，与清单解析规则一致。"""
-    if value.startswith("10.0.") and value.endswith(".0"):
-        build = value.removeprefix("10.0.").removesuffix(".0")
-        if build.isdigit():
-            return build
-    return value
-
-
 def _version_matches(value: str, available: list[str]) -> bool:
     """精确命中或唯一前缀匹配（与 manifest._resolve_version 的规则保持一致）。"""
     if value in available:
         return True
     cands = [v for v in available if v.startswith(value) or value.startswith(v + ".")]
     return len(cands) == 1
+
+
+def _sdk_version_matches(value: str, available: list[str]) -> bool:
+    """SDK 输入（完整版本 / 三段前缀 / build 号）在可用列表中唯一命中。"""
+    return sum(1 for v in available if sdk_version_matches(value, v)) == 1
 
 
 class MainWindow(QWidget):
@@ -660,7 +657,7 @@ class MainWindow(QWidget):
         QMessageBox.warning(self, "获取失败", f"无法获取可用版本：{message}")
 
     def _build_version_menu(self) -> QMenu:
-        """构造版本菜单；SDK 以完整版本号（10.0.<build>.0）展示，便于识别。"""
+        """构造版本菜单；SDK 直接展示清单返回的完整版本号（如 10.0.28000.0）。"""
         menu = QMenu(self)
         for label, key, edit in (
             ("MSVC", "msvc", self.msvc_edit),
@@ -671,10 +668,9 @@ class MainWindow(QWidget):
                 continue
             menu.addSection(label)
             for value in values:
-                shown = f"10.0.{value}.0" if key == "sdk" else value
-                action = menu.addAction(shown)
+                action = menu.addAction(value)
                 action.triggered.connect(
-                    lambda _checked=False, text=shown, target=edit: target.setText(text)
+                    lambda _checked=False, text=value, target=edit: target.setText(text)
                 )
         return menu
 
@@ -687,11 +683,21 @@ class MainWindow(QWidget):
     def _version_choice_error(self, cfg: PipelineConfig) -> str:
         """已拉取版本列表时，启动前校验输入是否存在，避免下载阶段才失败。"""
         checks = (
-            ("MSVC", cfg.msvc_version, self._catalog_versions.get("msvc", [])),
-            ("Windows SDK", _sdk_build(cfg.sdk_version), self._catalog_versions.get("sdk", [])),
+            (
+                "MSVC",
+                cfg.msvc_version,
+                self._catalog_versions.get("msvc", []),
+                _version_matches,
+            ),
+            (
+                "Windows SDK",
+                cfg.sdk_version,
+                self._catalog_versions.get("sdk", []),
+                _sdk_version_matches,
+            ),
         )
-        for label, value, available in checks:
-            if value and available and not _version_matches(value, available):
+        for label, value, available, matcher in checks:
+            if value and available and not matcher(value, available):
                 return (
                     f"{label} 版本 {cfg.msvc_version if label == 'MSVC' else cfg.sdk_version} "
                     f"不在当前清单的可用列表中，请通过“获取可用版本”选择。"

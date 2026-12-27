@@ -13,6 +13,7 @@ import urllib.error
 from unittest import mock
 
 from app.core import manifest as manifest_mod
+from app.core.common import normalize_sdk_version, parse_sdk_version, sdk_version_matches
 from app.core.manifest import VSCatalog
 
 
@@ -38,7 +39,42 @@ class CollectVersionsDefensiveTest(unittest.TestCase):
         )
         obj._collect_versions()  # 不应抛异常
         self.assertIn("14.42", obj.msvc_versions)
-        self.assertIn("26100", obj.sdk_versions)
+        self.assertIn("10.0.26100.0", obj.sdk_versions)
+
+    def test_sdk_full_version_from_dependency_package(self):
+        """未来 windows12sdk 组件可从依赖包 version 推导完整版本（修订号归零）。"""
+        obj = self._catalog(
+            {
+                "microsoft.visualstudio.component.windows12sdk.30000": [
+                    {"dependencies": {"win12sdk_11.0.30000": ""}}
+                ],
+                "win12sdk_11.0.30000": [{"version": "11.0.30000.5"}],
+            }
+        )
+        obj._collect_versions()
+        self.assertEqual(
+            obj.sdk_versions["11.0.30000.0"],
+            "microsoft.visualstudio.component.windows12sdk.30000",
+        )
+
+    def test_sdk_full_version_from_dependency_id_when_version_missing(self):
+        """依赖包缺 version 字段时，从依赖 id 内嵌版本号推导完整版本。"""
+        obj = self._catalog(
+            {
+                "microsoft.visualstudio.component.windows12sdk.30000": [
+                    {"dependencies": {"win12sdk_11.0.30000": ""}}
+                ],
+                "win12sdk_11.0.30000": [{}],
+            }
+        )
+        obj._collect_versions()
+        self.assertIn("11.0.30000.0", obj.sdk_versions)
+
+    def test_unknown_future_sdk_without_metadata_skipped(self):
+        """无依赖元数据且非历史 windows10/11 前缀时跳过，避免写入错误主版本。"""
+        obj = self._catalog({"microsoft.visualstudio.component.windows12sdk.30000": [{}]})
+        obj._collect_versions()
+        self.assertEqual(obj.sdk_versions, {})
 
     def test_preview_filtering(self):
         obj = self._catalog(
@@ -103,8 +139,8 @@ class VersionResolveTest(unittest.TestCase):
             "14.42": "microsoft.vc.14.42.tools.hostx64.targetx64.base",
         }
         obj.sdk_versions = {
-            "22621": "microsoft.visualstudio.component.windows11sdk.22621",
-            "26100": "microsoft.visualstudio.component.windows11sdk.26100",
+            "10.0.22621.0": "microsoft.visualstudio.component.windows11sdk.22621",
+            "10.0.26100.0": "microsoft.visualstudio.component.windows11sdk.26100",
         }
         obj.preview = False
         return obj
@@ -113,15 +149,17 @@ class VersionResolveTest(unittest.TestCase):
         cat = self._catalog()
         display, _ = cat.resolve_msvc("14.42")
         self.assertEqual(display, "14.42")
-        self.assertEqual(
-            cat.resolve_sdk("26100"), "microsoft.visualstudio.component.windows11sdk.26100"
-        )
+        version, pid = cat.resolve_sdk("26100")
+        self.assertEqual(version, "10.0.26100.0")
+        self.assertEqual(pid, "microsoft.visualstudio.component.windows11sdk.26100")
 
     def test_empty_uses_latest(self):
         cat = self._catalog()
         display, _ = cat.resolve_msvc("")
         self.assertEqual(display, "14.42")
-        self.assertEqual(cat.resolve_sdk(""), "microsoft.visualstudio.component.windows11sdk.26100")
+        version, pid = cat.resolve_sdk("")
+        self.assertEqual(version, "10.0.26100.0")
+        self.assertEqual(pid, "microsoft.visualstudio.component.windows11sdk.26100")
 
     def test_full_msvc_version_prefix_match(self):
         """输入完整版本号 14.42.34433 → 归一化为主版本 14.42。"""
@@ -130,11 +168,26 @@ class VersionResolveTest(unittest.TestCase):
         self.assertEqual(display, "14.42")
         self.assertIn("14.42", pid)
 
-    def test_full_sdk_version_prefix_match(self):
-        """输入完整 SDK 版本号 10.0.26100.0 → 归一化为 build 号 26100。"""
+    def test_full_sdk_version_and_three_part_match(self):
+        """SDK 支持完整四段版本号与三段版本号，返回完整版本与包 id。"""
         cat = self._catalog()
-        pid = cat.resolve_sdk("10.0.26100.0")
+        version, pid = cat.resolve_sdk("10.0.26100.0")
+        self.assertEqual(version, "10.0.26100.0")
         self.assertEqual(pid, "microsoft.visualstudio.component.windows11sdk.26100")
+        version, pid = cat.resolve_sdk("10.0.26100")
+        self.assertEqual(version, "10.0.26100.0")
+        self.assertEqual(pid, "microsoft.visualstudio.component.windows11sdk.26100")
+
+    def test_ambiguous_sdk_prefix_or_build_raises(self):
+        """SDK 前缀或 build 号匹配多个候选时报错，避免随机选一个。"""
+        cat = self._catalog()
+        with self.assertRaises(manifest_mod.ManifestError) as ctx:
+            cat.resolve_sdk("10.0")
+        self.assertIn("多个候选", str(ctx.exception))
+        cat.sdk_versions["11.0.26100.0"] = "microsoft.visualstudio.component.windows12sdk.26100"
+        with self.assertRaises(manifest_mod.ManifestError) as ctx:
+            cat.resolve_sdk("26100")
+        self.assertIn("多个候选", str(ctx.exception))
 
     def test_major_version_unique_match(self):
         """主版本号前缀匹配唯一候选时返回。"""
@@ -374,7 +427,7 @@ class CatalogInitTest(unittest.TestCase):
             cat = VSCatalog("latest")
         self.assertIn("microsoft.vc.14.42.tools.hostx64.targetx64.base", cat.packages)
         self.assertIn("14.42", cat.msvc_versions)
-        self.assertIn("26100", cat.sdk_versions)
+        self.assertIn("10.0.26100.0", cat.sdk_versions)
         m_load.assert_any_call(manifest_mod.MANIFEST_URLS["latest"])
         m_load.assert_any_call("https://x/vs.json")
 
@@ -385,6 +438,26 @@ class CatalogInitTest(unittest.TestCase):
             with self.assertRaises(manifest_mod.ManifestError) as ctx:
                 VSCatalog("latest")
         self.assertIn("Microsoft.VisualStudio.Manifests.VisualStudio", str(ctx.exception))
+
+
+class SdkVersionHelpersTest(unittest.TestCase):
+    """common 中 SDK 版本解析 / 规范化 / 匹配工具。"""
+
+    def test_parse_and_normalize(self):
+        self.assertEqual(parse_sdk_version("10.0.28000"), (10, 0, 28000, 0))
+        self.assertEqual(parse_sdk_version("11.0.30000.2"), (11, 0, 30000, 2))
+        self.assertIsNone(parse_sdk_version("28000"))
+        self.assertEqual(normalize_sdk_version("10.0.28000"), "10.0.28000.0")
+        self.assertEqual(normalize_sdk_version("10.0.28000.0"), "10.0.28000.0")
+        with self.assertRaises(ValueError):
+            normalize_sdk_version("bad")
+
+    def test_sdk_version_matches(self):
+        self.assertFalse(sdk_version_matches("", "10.0.28000.0"))
+        self.assertTrue(sdk_version_matches("28000", "10.0.28000.0"))
+        self.assertTrue(sdk_version_matches("10.0.28000", "10.0.28000.0"))
+        self.assertTrue(sdk_version_matches("10.0.28000.0", "10.0.28000.0"))
+        self.assertFalse(sdk_version_matches("99999", "10.0.28000.0"))
 
 
 class PackageSelectTest(unittest.TestCase):

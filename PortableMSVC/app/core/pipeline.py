@@ -89,11 +89,11 @@ set "VCToolsVersion=__MSVCV__"
 set "WindowsSDKVersion=__SDKV__\"
 
 set "VCToolsInstallDir=%~dp0VC\Tools\MSVC\__MSVCV__\"
-set "WindowsSdkBinPath=%~dp0Windows Kits\10\bin\"
+set "WindowsSdkBinPath=%~dp0Windows Kits\__SDKMAJOR__\bin\"
 
-set "PATH=%~dp0VC\Tools\MSVC\__MSVCV__\bin\Host__HOST__\__TARGET__;%~dp0Windows Kits\10\bin\__SDKV__\__HOST__;%~dp0Windows Kits\10\bin\__SDKV__\__HOST__\ucrt;__TOOLS_PATH__%PATH%"
-set "INCLUDE=%~dp0VC\Tools\MSVC\__MSVCV__\include;%~dp0Windows Kits\10\Include\__SDKV__\ucrt;%~dp0Windows Kits\10\Include\__SDKV__\shared;%~dp0Windows Kits\10\Include\__SDKV__\um;%~dp0Windows Kits\10\Include\__SDKV__\winrt;%~dp0Windows Kits\10\Include\__SDKV__\cppwinrt"
-set "LIB=%~dp0VC\Tools\MSVC\__MSVCV__\lib\__TARGET__;%~dp0Windows Kits\10\Lib\__SDKV__\ucrt\__TARGET__;%~dp0Windows Kits\10\Lib\__SDKV__\um\__TARGET__"
+set "PATH=%~dp0VC\Tools\MSVC\__MSVCV__\bin\Host__HOST__\__TARGET__;%~dp0Windows Kits\__SDKMAJOR__\bin\__SDKV__\__HOST__;%~dp0Windows Kits\__SDKMAJOR__\bin\__SDKV__\__HOST__\ucrt;__TOOLS_PATH__%PATH%"
+set "INCLUDE=%~dp0VC\Tools\MSVC\__MSVCV__\include;%~dp0Windows Kits\__SDKMAJOR__\Include\__SDKV__\ucrt;%~dp0Windows Kits\__SDKMAJOR__\Include\__SDKV__\shared;%~dp0Windows Kits\__SDKMAJOR__\Include\__SDKV__\um;%~dp0Windows Kits\__SDKMAJOR__\Include\__SDKV__\winrt;%~dp0Windows Kits\__SDKMAJOR__\Include\__SDKV__\cppwinrt"
+set "LIB=%~dp0VC\Tools\MSVC\__MSVCV__\lib\__TARGET__;%~dp0Windows Kits\__SDKMAJOR__\Lib\__SDKV__\ucrt\__TARGET__;%~dp0Windows Kits\__SDKMAJOR__\Lib\__SDKV__\um\__TARGET__"
 __TOOLS_ENV__
 
 set "_PORTABLE_MSVC_ENV___TARGET__=1"
@@ -182,7 +182,7 @@ exit /b 1
 # 注意：PowerShell 中逗号的优先级高于 +，@($a+$b, $c+$d) 会把「字符串 + 数组」
 # 拼成一个空格分隔的字符串（-join ';' 随之失效）。因此数组元素必须逐个加括号，
 # 让每个元素独立求值后再由逗号组合成真正的数组。
-_PS_INSTALL = r"""$t=$env:_MSVC_ROOT;$arch='__TARGET__';$h='__HOST__';$vc='VC\Tools\MSVC\__MSVCV__';$sdk='Windows Kits\10\bin\__SDKV__';$inc='Windows Kits\10\Include\__SDKV__';$lib='Windows Kits\10\Lib\__SDKV__';$paths=@(($t+$vc+'\bin\Host'+$h+'\'+$arch),($t+$sdk+'\'+$h),($t+$sdk+'\'+$h+'\ucrt')__EXTRA_PATHS__);$includes=@(($t+$vc+'\include'),($t+$inc+'\ucrt'),($t+$inc+'\shared'),($t+$inc+'\um'),($t+$inc+'\winrt'),($t+$inc+'\cppwinrt'));$libs=@(($t+$vc+'\lib\'+$arch),($t+$lib+'\ucrt\'+$arch),($t+$lib+'\um\'+$arch));$reg=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment',$true);function Add-EnvPath($n,$items){$cur=$reg.GetValue($n,'',[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames);if($cur -isnot [string]){$cur=''};$parts=@();foreach($p in ($cur -split ';')){if($p){$parts+=$p}};foreach($p in $items){if($parts -notcontains $p){$parts+=$p}};$reg.SetValue($n,($parts -join ';'),[Microsoft.Win32.RegistryValueKind]::ExpandString)};function Set-EnvValue($n,$val){$reg.SetValue($n,$val,[Microsoft.Win32.RegistryValueKind]::String)};Add-EnvPath 'PATH' $paths;Add-EnvPath 'INCLUDE' $includes;Add-EnvPath 'LIB' $libs;Set-EnvValue 'WindowsSDKVersion' ('__SDKV__\');Set-EnvValue 'VCToolsVersion' '__MSVCV__';Set-EnvValue 'VCToolsInstallDir' ($t+$vc+'\');Set-EnvValue 'WindowsSdkBinPath' ($t+'Windows Kits\10\bin\');__EXTRA_ENV__$reg.Close();$s='[DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,IntPtr wParam,string lParam,uint fuFlags,uint uTimeout,out IntPtr lpdwResult);';$t=Add-Type -MemberDefinition $s -Name WinAPI -Namespace Native -PassThru;$null=$t::SendMessageTimeout([IntPtr]0xffff,0x001A,[IntPtr]::Zero,'Environment',0x0002,3000,[ref]([IntPtr]::Zero))"""
+_PS_INSTALL = r"""$t=$env:_MSVC_ROOT;$arch='__TARGET__';$h='__HOST__';$vc='VC\Tools\MSVC\__MSVCV__';$sdk='Windows Kits\__SDKMAJOR__\bin\__SDKV__';$inc='Windows Kits\__SDKMAJOR__\Include\__SDKV__';$lib='Windows Kits\__SDKMAJOR__\Lib\__SDKV__';$paths=@(($t+$vc+'\bin\Host'+$h+'\'+$arch),($t+$sdk+'\'+$h),($t+$sdk+'\'+$h+'\ucrt')__EXTRA_PATHS__);$includes=@(($t+$vc+'\include'),($t+$inc+'\ucrt'),($t+$inc+'\shared'),($t+$inc+'\um'),($t+$inc+'\winrt'),($t+$inc+'\cppwinrt'));$libs=@(($t+$vc+'\lib\'+$arch),($t+$lib+'\ucrt\'+$arch),($t+$lib+'\um\'+$arch));$reg=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment',$true);function Add-EnvPath($n,$items){$cur=$reg.GetValue($n,'',[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames);if($cur -isnot [string]){$cur=''};$parts=@();foreach($p in ($cur -split ';')){if($p){$parts+=$p}};foreach($p in $items){if($parts -notcontains $p){$parts+=$p}};$reg.SetValue($n,($parts -join ';'),[Microsoft.Win32.RegistryValueKind]::ExpandString)};function Set-EnvValue($n,$val){$reg.SetValue($n,$val,[Microsoft.Win32.RegistryValueKind]::String)};Add-EnvPath 'PATH' $paths;Add-EnvPath 'INCLUDE' $includes;Add-EnvPath 'LIB' $libs;Set-EnvValue 'WindowsSDKVersion' ('__SDKV__\');Set-EnvValue 'VCToolsVersion' '__MSVCV__';Set-EnvValue 'VCToolsInstallDir' ($t+$vc+'\');Set-EnvValue 'WindowsSdkBinPath' ($t+'Windows Kits\__SDKMAJOR__\bin\');__EXTRA_ENV__$reg.Close();$s='[DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,IntPtr wParam,string lParam,uint fuFlags,uint uTimeout,out IntPtr lpdwResult);';$t=Add-Type -MemberDefinition $s -Name WinAPI -Namespace Native -PassThru;$null=$t::SendMessageTimeout([IntPtr]0xffff,0x001A,[IntPtr]::Zero,'Environment',0x0002,3000,[ref]([IntPtr]::Zero))"""
 
 # PowerShell：从用户环境变量中移除本工具链相关条目
 # - PATH/INCLUDE/LIB/VCToolsInstallDir/WindowsSdkBinPath：按“工具链根 + 包内已知子路径”
@@ -223,11 +223,17 @@ def _extra_tools_env(vcpkg: bool) -> str:
     )
 
 
-def _render_setup_bat(host: str, target: str, msvcv: str, sdkv: str, vcpkg: bool = True) -> str:
-    """渲染 setup_<target>.bat（会话级环境设置）。"""
+def _render_setup_bat(
+    host: str, target: str, msvcv: str, sdkv: str, vcpkg: bool = True, sdk_major: str = "10"
+) -> str:
+    """渲染 setup_<target>.bat（会话级环境设置）。
+
+    sdk_major 为 Windows Kits 下的主版本目录名（如 10 / 11），默认 10 兼容旧调用。
+    """
     return (
         SETUP_BAT_TEMPLATE.replace("__TOOLS_PATH__", _extra_tools_path(vcpkg))
         .replace("__TOOLS_ENV__", _extra_tools_env(vcpkg))
+        .replace("__SDKMAJOR__", sdk_major)
         .replace("__HOST__", host)
         .replace("__TARGET__", target)
         .replace("__MSVCV__", msvcv)
@@ -236,7 +242,7 @@ def _render_setup_bat(host: str, target: str, msvcv: str, sdkv: str, vcpkg: bool
 
 
 def _render_env_install_bat(
-    host: str, target: str, msvcv: str, sdkv: str, vcpkg: bool = True
+    host: str, target: str, msvcv: str, sdkv: str, vcpkg: bool = True, sdk_major: str = "10"
 ) -> str:
     """渲染 setup_<target>_install.bat（永久写入当前用户环境变量）。
 
@@ -255,6 +261,7 @@ def _render_env_install_bat(
     enc = _ps_encoded(
         _PS_INSTALL.replace("__EXTRA_PATHS__", extra_paths)
         .replace("__EXTRA_ENV__", extra_env)
+        .replace("__SDKMAJOR__", sdk_major)
         .replace("__HOST__", host)
         .replace("__TARGET__", target)
         .replace("__MSVCV__", msvcv)
@@ -325,11 +332,11 @@ def _sdk_dep_score(dep_id: str) -> int:
 #          公共 CRT 头文件（crt.headers.base）、桌面 CRT 库（crt.<t>.desktop.base）。
 # 其余（asan/pgo/premium/store/redist/source 等）为可选，缺失仅告警跳过。
 _CRITICAL_MSVC_TOOLS_RE = re.compile(
-    r"^microsoft\.vc\.\d+\.\d+\.tools\.host(?:x64|x86|arm64)"
+    r"^microsoft\.vc\.\d+(?:\.\d+)+\.tools\.host(?:x64|x86|arm64)"
     r"\.target(?:x64|x86|arm|arm64)\.base$"
 )
 _CRITICAL_MSVC_CRT_DESKTOP_RE = re.compile(
-    r"^microsoft\.vc\.\d+\.\d+\.crt\.(?:x64|x86|arm|arm64)\.desktop\.base$"
+    r"^microsoft\.vc\.\d+(?:\.\d+)+\.crt\.(?:x64|x86|arm|arm64)\.desktop\.base$"
 )
 
 
@@ -383,6 +390,7 @@ class Pipeline:
         self.output_dir = Path(cfg.output_dir).resolve()
         self.msvc_dir = self.output_dir / TOOLCHAIN_DIR_NAME
         self.downloads_dir = self.output_dir / "downloads"
+        self.sdk_version = ""  # 本次选定的完整 SDK 版本（如 10.0.28000.0）
 
     # ------------------------------------------------------------------ 工具方法
     @staticmethod
@@ -392,6 +400,20 @@ class Pipeline:
         if not dirs:
             raise RuntimeError(f"{label} 目录为空，疑似下载不完整")
         return max(dirs, key=lambda d: version_key(d.name)).name
+
+    def _sdk_root(self) -> Path:
+        """定位解包后的 Windows Kits 主版本目录（如 Windows Kits/10 或 /11）。
+
+        优先按已解析的完整 SDK 版本主版本号定位；直接调用私有步骤的测试场景
+        （未经过 run()）则按实际解包出的唯一主版本目录识别。
+        """
+        kits = self.msvc_dir / "Windows Kits"
+        if self.sdk_version:
+            return kits / self.sdk_version.split(".")[0]
+        dirs = sorted(d.name for d in kits.iterdir() if d.is_dir()) if kits.is_dir() else []
+        if len(dirs) != 1:
+            raise RuntimeError("未找到唯一的 Windows Kits 版本目录，疑似下载不完整")
+        return kits / dirs[0]
 
     def _check_cancel(self):
         if self.is_cancelled():
@@ -452,11 +474,11 @@ class Pipeline:
             self._progress(2)
             catalog = VSCatalog(self.cfg.vs, preview=self.cfg.preview)
             msvc_ver, msvc_pid = catalog.resolve_msvc(self.cfg.msvc_version)
-            sdk_pid = catalog.resolve_sdk(self.cfg.sdk_version)
+            sdk_version, sdk_pid = catalog.resolve_sdk(self.cfg.sdk_version)
             result.msvc_version = msvc_ver
             result.manifest_version = _manifest_component_version(catalog, msvc_pid, msvc_ver)
-            # SDK 包 id 末段为 build 号（如 26100），完整版本为 10.0.<build>.0
-            result.sdk_version = f"10.0.{sdk_pid.split('.')[-1]}.0"
+            result.sdk_version = sdk_version
+            self.sdk_version = sdk_version
             self.on_log(f"选定 MSVC v{msvc_ver} / Windows SDK v{result.sdk_version}")
 
             if not self.cfg.accept_license:
@@ -781,7 +803,8 @@ class Pipeline:
 
         vc_tools = self.msvc_dir / "VC/Tools/MSVC"
         msvcv = self._pick_version_dir(vc_tools, "MSVC 工具")
-        sdkv = self._pick_version_dir(self.msvc_dir / "Windows Kits/10/bin", "Windows SDK")
+        sdk_root = self._sdk_root()
+        sdkv = self._pick_version_dir(sdk_root / "bin", "Windows SDK")
 
         # 本阶段进度区间 86-90，按子步骤推进；每一步前检查取消，
         # 避免 rmtree 大量目录期间无法中断（此前取消需等整个阶段结束）。
@@ -849,24 +872,18 @@ class Pipeline:
                 vc_tools / msvcv / f"bin/Host{host}" / target / "onecore", ignore_errors=True
             )
         for sub in ("Catalogs", "DesignTime", f"bin/{sdkv}/chpe", f"Lib/{sdkv}/ucrt_enclave"):
-            shutil.rmtree(self.msvc_dir / "Windows Kits/10" / sub, ignore_errors=True)
+            shutil.rmtree(sdk_root / sub, ignore_errors=True)
         _tick()
 
         # 4) 删除未选架构的 Lib/bin 目录
         self._check_cancel()
         for arch in ("x86", "x64", "arm", "arm64"):
             if arch not in self.cfg.targets:
-                shutil.rmtree(
-                    self.msvc_dir / f"Windows Kits/10/Lib/{sdkv}/ucrt/{arch}", ignore_errors=True
-                )
-                shutil.rmtree(
-                    self.msvc_dir / f"Windows Kits/10/Lib/{sdkv}/um/{arch}", ignore_errors=True
-                )
+                shutil.rmtree(sdk_root / f"Lib/{sdkv}/ucrt/{arch}", ignore_errors=True)
+                shutil.rmtree(sdk_root / f"Lib/{sdkv}/um/{arch}", ignore_errors=True)
             if arch != host:
                 shutil.rmtree(vc_tools / msvcv / f"bin/Host{arch}", ignore_errors=True)
-                shutil.rmtree(
-                    self.msvc_dir / f"Windows Kits/10/bin/{sdkv}/{arch}", ignore_errors=True
-                )
+                shutil.rmtree(sdk_root / f"bin/{sdkv}/{arch}", ignore_errors=True)
         _tick()
 
         # 5) 移除遥测程序 vctip.exe + 生成 nvcc 兼容占位脚本
@@ -889,7 +906,9 @@ class Pipeline:
 
         vc_tools = self.msvc_dir / "VC/Tools/MSVC"
         msvcv = self._pick_version_dir(vc_tools, "MSVC 工具")
-        sdkv = self._pick_version_dir(self.msvc_dir / "Windows Kits/10/bin", "Windows SDK")
+        sdk_root = self._sdk_root()
+        sdk_major = sdk_root.name
+        sdkv = self._pick_version_dir(sdk_root / "bin", "Windows SDK")
 
         # vcpkg 二进制缓存目录预先建好，保证缓存落在工具链内（可整体搬运）
         if self.cfg.vcpkg:
@@ -899,11 +918,15 @@ class Pipeline:
             files = [
                 (
                     f"setup_{target}.bat",
-                    _render_setup_bat(host, target, msvcv, sdkv, vcpkg=self.cfg.vcpkg),
+                    _render_setup_bat(
+                        host, target, msvcv, sdkv, vcpkg=self.cfg.vcpkg, sdk_major=sdk_major
+                    ),
                 ),
                 (
                     f"setup_{target}_install.bat",
-                    _render_env_install_bat(host, target, msvcv, sdkv, vcpkg=self.cfg.vcpkg),
+                    _render_env_install_bat(
+                        host, target, msvcv, sdkv, vcpkg=self.cfg.vcpkg, sdk_major=sdk_major
+                    ),
                 ),
                 (
                     f"setup_{target}_uninstall.bat",

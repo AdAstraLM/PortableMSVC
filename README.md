@@ -59,7 +59,7 @@
 
 | VC | Windows SDK | Visual Studio | 架构 | 体积 | 发布日期 | 下载 |
 |---|---|---|---|---|---|---|
-| v14.52.37025 | v10.0.28000 | Visual Studio 2026 | x64 + x86 | 209 MB | 2026/12/12 | [.7z](../../releases/tag/msvc-14.52.37025-x64_x86) |
+| v14.52.37025 | v10.0.28000.0 | Visual Studio 2026 | x64 + x86 | 209 MB | 2026/12/12 | [.7z](../../releases/tag/msvc-14.52.37025-x64_x86) |
 |  |  |  |  |  |  |  |
 |  |  |  |  |  |  |  |
 <!-- releases-table:x64_x86:end -->
@@ -69,7 +69,7 @@
 
 | VC | Windows SDK | Visual Studio | 架构 | 体积 | 发布日期 | 下载 |
 |---|---|---|---|---|---|---|
-| v14.52.37025 | v10.0.28000 | Visual Studio 2026 | x64 + arm64 | 209 MB | 2026/12/12 | [.7z](../../releases/tag/msvc-14.52.37025-x64_arm64) |
+| v14.52.37025 | v10.0.28000.0 | Visual Studio 2026 | x64 + arm64 | 209 MB | 2026/12/12 | [.7z](../../releases/tag/msvc-14.52.37025-x64_arm64) |
 |  |  |  |  |  |  |  |
 |  |  |  |  |  |  |  |
 <!-- releases-table:x64_arm64:end -->
@@ -89,7 +89,7 @@
 
 - **MSVC 编译器工具集**：`cl.exe` / `link.exe` / `lib.exe` / `nmake.exe` / `ml.exe` 等，
   附 CRT 头与库、PGO 支持；ASan 仅随 x64 / x86 目标附带
-- **Windows SDK**：`Windows Kits/10` 下的头文件、库、UCRT，以及 `signtool` 代码签名工具
+- **Windows SDK**：`Windows Kits/<主版本>`（当前为 `Windows Kits/10`）下的头文件、库、UCRT，以及 `signtool` 代码签名工具
 - **CMake + Ninja**：开箱可用的现代构建前端
 - **vcpkg**：C++ 依赖管理（可在界面关闭）；二进制缓存固定落在工具链目录内，便于整体搬迁
 - **环境脚本**：`setup_<arch>.bat`（会话级）、`setup_<arch>_install.bat` /

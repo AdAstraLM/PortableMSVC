@@ -62,7 +62,7 @@ pruned automatically; rows are left blank when fewer versions exist):
 
 | VC | Windows SDK | Visual Studio | Targets | Size | Published | Download |
 |---|---|---|---|---|---|---|
-| v14.52.37025 | v10.0.28000 | Visual Studio 2026 | x64 + x86 | 209 MB | 2026/12/12 | [.7z](../../releases/tag/msvc-14.52.37025-x64_x86) |
+| v14.52.37025 | v10.0.28000.0 | Visual Studio 2026 | x64 + x86 | 209 MB | 2026/12/12 | [.7z](../../releases/tag/msvc-14.52.37025-x64_x86) |
 |  |  |  |  |  |  |  |
 |  |  |  |  |  |  |  |
 <!-- releases-table:x64_x86:end -->
@@ -72,7 +72,7 @@ pruned automatically; rows are left blank when fewer versions exist):
 
 | VC | Windows SDK | Visual Studio | Targets | Size | Published | Download |
 |---|---|---|---|---|---|---|
-| v14.52.37025 | v10.0.28000 | Visual Studio 2026 | x64 + arm64 | 209 MB | 2026/12/12 | [.7z](../../releases/tag/msvc-14.52.37025-x64_arm64) |
+| v14.52.37025 | v10.0.28000.0 | Visual Studio 2026 | x64 + arm64 | 209 MB | 2026/12/12 | [.7z](../../releases/tag/msvc-14.52.37025-x64_arm64) |
 |  |  |  |  |  |  |  |
 |  |  |  |  |  |  |  |
 <!-- releases-table:x64_arm64:end -->
@@ -100,8 +100,8 @@ After extraction you get a toolchain that mirrors the Visual Studio install layo
 
 - **MSVC toolset**: `cl.exe` / `link.exe` / `lib.exe` / `nmake.exe` / `ml.exe`, plus CRT headers
   and libraries, PGO support, and ASan for x64 / x86 targets
-- **Windows SDK**: headers, libraries and UCRT under `Windows Kits/10`, plus the `signtool` code
-  signing utility
+- **Windows SDK**: headers, libraries and UCRT under `Windows Kits/<major>` (currently
+  `Windows Kits/10`), plus the `signtool` code signing utility
 - **CMake + Ninja**: a working modern build front end out of the box
 - **vcpkg**: C++ dependency management (can be disabled in the GUI); its binary cache stays inside
   the toolchain directory so the whole tree remains relocatable

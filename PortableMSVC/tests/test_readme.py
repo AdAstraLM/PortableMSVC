@@ -39,7 +39,7 @@ SAMPLE = f"""# 便携版 MSVC 工具链
 
 {HEADER_ZH}
 {DIVIDER_ZH}
-| v14.50.35717 | v10.0.26100 | Visual Studio 2026 | x64 + x86 | 142 MB | 2026/01/17 | [.7z](../../releases/tag/msvc-14.50.35717-x64_x86) |
+| v14.50.35717 | v10.0.26100.0 | Visual Studio 2026 | x64 + x86 | 142 MB | 2026/01/17 | [.7z](../../releases/tag/msvc-14.50.35717-x64_x86) |
 {empty_row(7)}
 {empty_row(7)}
 <!-- releases-table:x64_x86:end -->
@@ -49,7 +49,7 @@ SAMPLE = f"""# 便携版 MSVC 工具链
 
 {HEADER_ZH}
 {DIVIDER_ZH}
-| v14.50.35717 | v10.0.26100 | Visual Studio 2026 | x64 + arm64 | 142 MB | 2026/01/17 | [.7z](../../releases/tag/msvc-14.50.35717-x64_arm64) |
+| v14.50.35717 | v10.0.26100.0 | Visual Studio 2026 | x64 + arm64 | 142 MB | 2026/01/17 | [.7z](../../releases/tag/msvc-14.50.35717-x64_arm64) |
 {empty_row(7)}
 {empty_row(7)}
 <!-- releases-table:x64_arm64:end -->
@@ -57,9 +57,11 @@ SAMPLE = f"""# 便携版 MSVC 工具链
 尾部说明。
 """
 
-NEW_ROW = build_row("msvc-14.51.36231-x64_x86", "28000", 152043520, "2026/12/10", targets="x64,x86")
+NEW_ROW = build_row(
+    "msvc-14.51.36231-x64_x86", "10.0.28000.0", 152043520, "2026/12/10", targets="x64,x86"
+)
 NEW_ARM = build_row(
-    "msvc-14.51.36231-x64_arm64", "28000", 152043520, "2026/12/10", targets="x64,arm64"
+    "msvc-14.51.36231-x64_arm64", "10.0.28000.0", 152043520, "2026/12/10", targets="x64,arm64"
 )
 
 
@@ -97,35 +99,35 @@ class BadgeTest(unittest.TestCase):
 
 class BuildRowTest(unittest.TestCase):
     def test_columns(self):
-        row = build_row("msvc-14.51.36231", "28000", 152043520, "2026/12/10")
+        row = build_row("msvc-14.51.36231", "10.0.28000.0", 152043520, "2026/12/10")
         self.assertEqual(
             row,
-            "| v14.51.36231 | v10.0.28000 | Visual Studio 2026 | x64 + x86 | 145 MB "
+            "| v14.51.36231 | v10.0.28000.0 | Visual Studio 2026 | x64 + x86 | 145 MB "
             "| 2026/12/10 | [.7z](../../releases/tag/msvc-14.51.36231) |",
         )
 
     def test_archive_extension_in_download_cell(self):
         """无 7-Zip 回退 .zip 时，下载列链接文字应跟随实际归档扩展名。"""
         row = build_row(
-            "msvc-14.51.36231-x64_x86", "28000", 152043520, "2026/12/10", archive_ext="zip"
+            "msvc-14.51.36231-x64_x86", "10.0.28000.0", 152043520, "2026/12/10", archive_ext="zip"
         )
         self.assertIn("[.zip](../../releases/tag/msvc-14.51.36231-x64_x86)", row)
         row2 = build_row(
-            "msvc-14.51.36231-x64_x86", "28000", 152043520, "2026/12/10", archive_ext=".zip"
+            "msvc-14.51.36231-x64_x86", "10.0.28000.0", 152043520, "2026/12/10", archive_ext=".zip"
         )
         self.assertEqual(row, row2)
         row3 = build_row(
-            "msvc-14.51.36231-x64_x86", "28000", 152043520, "2026/12/10", archive_ext=" "
+            "msvc-14.51.36231-x64_x86", "10.0.28000.0", 152043520, "2026/12/10", archive_ext=" "
         )
         self.assertIn("[.7z]", row3)
 
     def test_row_column_count_matches_header(self):
-        row = build_row("msvc-14.51.36231", "28000", 152043520, "2026/12/10")
+        row = build_row("msvc-14.51.36231", "10.0.28000.0", 152043520, "2026/12/10")
         self.assertEqual(row.count("|"), HEADER_ZH.count("|"))
 
     def test_targets_column(self):
         row = build_row(
-            "msvc-14.51.36231", "28000", 152043520, "2026/12/10", targets="x64,x86,arm64"
+            "msvc-14.51.36231", "10.0.28000.0", 152043520, "2026/12/10", targets="x64,x86,arm64"
         )
         cells = [c.strip() for c in row.strip().strip("|").split("|")]
         self.assertEqual(cells[3], "x64 + x86 + arm64")
@@ -135,6 +137,15 @@ class BuildRowTest(unittest.TestCase):
         self.assertEqual(format_targets("x64"), "x64")
         self.assertEqual(format_targets("x64, x86, arm64"), "x64 + x86 + arm64")
         self.assertEqual(format_targets(""), "x64 + x86")  # 空值回退到默认组合
+
+    def test_three_part_sdk_normalized_to_four_parts(self):
+        """三段 SDK 版本输入规范化为四段（未来 11/12 主版本同样适用）。"""
+        row = build_row("msvc-14.51.36231", "11.0.30000", 152043520, "2026/12/10")
+        self.assertIn("| v11.0.30000.0 |", row)
+
+    def test_invalid_sdk_version_raises(self):
+        with self.assertRaises(ValueError):
+            build_row("msvc-14.51.36231", "28000", 152043520, "2026/12/10")
 
     def test_size_format(self):
         self.assertEqual(format_size(0), "0 MB")
@@ -150,6 +161,12 @@ class BuildRowTest(unittest.TestCase):
     def test_vs_name_fallback_to_channel(self):
         self.assertEqual(vs_display_name("unknown", "2022"), "Visual Studio 2022")
         self.assertEqual(vs_display_name("unknown", "latest"), "Visual Studio")
+
+    def test_vs_name_future_major_fallback(self):
+        """未配置映射的未来主版本（15/16）回退通用名称或通道名，不误标为旧版 VS。"""
+        self.assertEqual(vs_display_name("15.0.12345"), "Visual Studio")
+        self.assertEqual(vs_display_name("16.1.20000"), "Visual Studio")
+        self.assertEqual(vs_display_name("15.0.12345", "2027"), "Visual Studio 2027")
 
     def test_row_tag_extracted(self):
         self.assertEqual(row_tag(NEW_ROW), "msvc-14.51.36231-x64_x86")
@@ -211,7 +228,9 @@ class UpdateTableTest(unittest.TestCase):
 
     def test_keep_limits_rows(self):
         rows = [
-            build_row(f"msvc-14.6{i}.1-x64_x86", "28000", 1024, "2026/12/10", targets="x64,x86")
+            build_row(
+                f"msvc-14.6{i}.1-x64_x86", "10.0.28000.0", 1024, "2026/12/10", targets="x64,x86"
+            )
             for i in range(4)
         ]
         text = SAMPLE
@@ -224,7 +243,9 @@ class UpdateTableTest(unittest.TestCase):
 
     def test_known_tags_prunes_dead_links(self):
         """链接指向已删除 Release 的行必须被剔除，避免用户点开 404。"""
-        ghost = build_row("msvc-14.60.1-x64_x86", "28000", 1024, "2026/12/10", targets="x64,x86")
+        ghost = build_row(
+            "msvc-14.60.1-x64_x86", "10.0.28000.0", 1024, "2026/12/10", targets="x64,x86"
+        )
         text = update_download_table(SAMPLE, ghost, targets="x64,x86")
         pruned = update_download_table(
             text, NEW_ROW, targets="x64,x86", known_tags={row_tag(NEW_ROW)}
@@ -245,7 +266,7 @@ class UpdateTableTest(unittest.TestCase):
 
     def test_same_tag_replaced_not_duplicated(self):
         row = build_row(
-            "msvc-14.50.35717-x64_x86", "26100", 160000000, "2026/12/11", targets="x64,x86"
+            "msvc-14.50.35717-x64_x86", "10.0.26100.0", 160000000, "2026/12/11", targets="x64,x86"
         )
         updated = update_download_table(SAMPLE, row, targets="x64,x86")
         self.assertEqual(updated.count("msvc-14.50.35717-x64_x86"), 1)

@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import re
 
-from .common import version_key
+from .common import normalize_sdk_version, version_key
 
 DEFAULT_KEEP = 3  # 每张表保留的版本数
 DEFAULT_TARGETS = "x64,x86"
@@ -59,22 +59,26 @@ def format_targets(targets: str) -> str:
     return " + ".join(items) if items else format_targets(DEFAULT_TARGETS)
 
 
+# MSVC 主版本 → ((最低次版本, Visual Studio 名称), ...)，按次版本降序匹配。
+# 未来新增主版本（如 15/16）时只需在此补充映射；未配置的主版本回退到通道名/通用名称。
+_VS_NAMES_BY_MAJOR: dict[str, tuple[tuple[int, str], ...]] = {
+    "14": ((50, "Visual Studio 2026"), (30, "Visual Studio 2022"), (0, "Visual Studio 2019")),
+}
+
+
 def vs_display_name(msvc_version: str, channel: str = "") -> str:
     """按 MSVC 主次版本推断对应的 Visual Studio 名称。
 
-    版本号形如 14.x 时：x >= 50 → VS2026，30 <= x < 50 → VS2022，其余 → VS2019；
-    无法解析时回退到通道名（通道为空或 latest 时返回通用名称 "Visual Studio"）。
-    用版本号而非通道名判断，是因为自动发布通常走 latest 通道，拿不到 "2026" / "2022"
-    这样的具体名称。
+    14.x 按次版本映射：x >= 50 → VS2026，30 <= x < 50 → VS2022，其余 → VS2019；
+    未配置映射的主版本（如未来 15/16）回退到通道名（通道为空或 latest 时返回通用
+    名称 "Visual Studio"），避免误标为旧版 VS。用版本号而非通道名判断，是因为自动
+    发布通常走 latest 通道，拿不到 "2026" / "2022" 这样的具体名称。
     """
     parts = msvc_version.split(".")
-    if len(parts) >= 2 and parts[0] == "14" and parts[1].isdigit():
-        minor = int(parts[1])
-        if minor >= 50:
-            return "Visual Studio 2026"
-        if minor >= 30:
-            return "Visual Studio 2022"
-        return "Visual Studio 2019"
+    if len(parts) >= 2 and parts[1].isdigit():
+        for min_minor, name in _VS_NAMES_BY_MAJOR.get(parts[0], ()):
+            if int(parts[1]) >= min_minor:
+                return name
     if channel and channel != "latest":
         return f"Visual Studio {channel}"
     return "Visual Studio"
@@ -82,7 +86,7 @@ def vs_display_name(msvc_version: str, channel: str = "") -> str:
 
 def build_row(
     tag: str,
-    sdk_build: str,
+    sdk_version: str,
     size_bytes: int,
     date: str,
     channel: str = "",
@@ -92,12 +96,14 @@ def build_row(
     """生成一行表格（列顺序与 TABLE_HEADER 一致）。
 
     tag 可能带架构后缀（msvc-14.51.36231-x64_arm64），VC 列只展示版本号部分。
+    Windows SDK 列展示完整版本（如 v10.0.28000.0，三段输入会规范化为四段）；
     archive_ext 为实际归档扩展名（无 7-Zip 回退打包时为 zip），用于下载列链接文字。
     """
     version = tag.removeprefix("msvc-").split("-")[0]
     ext = archive_ext.strip().lstrip(".") or "7z"
+    sdk = normalize_sdk_version(sdk_version)
     return (
-        f"| v{version} | v10.0.{sdk_build} | {vs_display_name(version, channel)}"
+        f"| v{version} | v{sdk} | {vs_display_name(version, channel)}"
         f" | {format_targets(targets)} | {format_size(size_bytes)} | {date}"
         f" | [.{ext}](../../releases/tag/{tag}) |"
     )

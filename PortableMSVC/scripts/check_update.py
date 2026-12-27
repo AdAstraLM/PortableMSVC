@@ -8,7 +8,7 @@
   missing    缺失的架构组合 JSON 数组（如 ["x64,x86"]），供 workflow matrix 使用；
              error 时固定输出 []（仅表示未计算，不代表已发布）
   msvc_full  最新 MSVC 完整版本号（如 14.42.34433）；清单解析失败时不输出
-  sdk_build  Windows SDK build 号（如 26100）；清单解析失败时不输出
+  sdk_version 最新 Windows SDK 完整版本号（如 10.0.28000.0）；清单解析失败时不输出
 
 判定逻辑：
   1. 按 --vs 所选通道解析 VS 清单（默认 aka.ms/vs/stable/channel），取最新 MSVC 工具链包，
@@ -96,10 +96,10 @@ def latest_msvc_full(catalog: VSCatalog) -> str:
     return display  # 防御：包 version 字段缺失时回退到两段显示版本
 
 
-def latest_sdk_build(catalog: VSCatalog) -> str:
-    """取清单中最新 Windows SDK 的 build 号（如 26100）。"""
-    pid = catalog.resolve_sdk("")
-    return pid.split(".")[-1]
+def latest_sdk_version(catalog: VSCatalog) -> str:
+    """取清单中最新 Windows SDK 的完整版本号（如 10.0.28000.0）。"""
+    version, _pid = catalog.resolve_sdk("")
+    return version
 
 
 def fetch_releases(repo: str, token: str) -> list[dict]:
@@ -179,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         catalog = VSCatalog(args.vs, preview=False)
         msvc_full = latest_msvc_full(catalog)
-        sdk_build = latest_sdk_build(catalog)
+        sdk_version = latest_sdk_version(catalog)
     except (ManifestError, urllib.error.URLError) as exc:
         # 预期异常：清单获取/解析失败，信息清晰，不误判为"无更新"
         print(f"[check_update] 清单解析失败: {exc}", file=sys.stderr)
@@ -192,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
         emit("missing", "[]")
         return 1
 
-    print(f"[check_update] 清单最新 MSVC v{msvc_full} / SDK build {sdk_build}")
+    print(f"[check_update] 清单最新 MSVC v{msvc_full} / Windows SDK v{sdk_version}")
 
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     if not repo:
@@ -201,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
         emit("updated", "true")
         emit("missing", json.dumps(list(STANDARD_COMBOS), ensure_ascii=False))
         emit("msvc_full", msvc_full)
-        emit("sdk_build", sdk_build)
+        emit("sdk_version", sdk_version)
         return 0
 
     try:
@@ -211,14 +211,14 @@ def main(argv: list[str] | None = None) -> int:
         emit("updated", "error")
         emit("missing", "[]")
         emit("msvc_full", msvc_full)
-        emit("sdk_build", sdk_build)
+        emit("sdk_version", sdk_version)
         return 1  # 同上：非零退出，让故障可见
     except Exception:  # noqa: BLE001
         traceback.print_exc()
         emit("updated", "error")
         emit("missing", "[]")
         emit("msvc_full", msvc_full)
-        emit("sdk_build", sdk_build)
+        emit("sdk_version", sdk_version)
         return 1
 
     latest_published = max(published, key=version_key) if published else ""
@@ -238,14 +238,14 @@ def main(argv: list[str] | None = None) -> int:
         emit("updated", "false")
         emit("missing", "[]")
         emit("msvc_full", msvc_full)
-        emit("sdk_build", sdk_build)
+        emit("sdk_version", sdk_version)
         return 0
 
     print(f"[check_update] 需要构建的组合: {', '.join(missing)}")
     emit("updated", "true")
     emit("missing", json.dumps(missing, ensure_ascii=False))
     emit("msvc_full", msvc_full)
-    emit("sdk_build", sdk_build)
+    emit("sdk_version", sdk_version)
     return 0
 
 

@@ -234,7 +234,7 @@ class MainWindowSmokeTest(unittest.TestCase):
 
     def test_version_menu_lists_fetched_versions(self):
         win = self.win
-        win._catalog_versions = {"msvc": ["14.42"], "sdk": ["26100"]}
+        win._catalog_versions = {"msvc": ["14.42"], "sdk": ["10.0.26100.0"]}
         menu = win._build_version_menu()
         texts = [action.text() for action in menu.actions() if not action.isSeparator()]
         self.assertIn("14.42", texts)
@@ -242,20 +242,25 @@ class MainWindowSmokeTest(unittest.TestCase):
 
     def test_version_choice_error_detects_unknown_version(self):
         win = self.win
-        win._catalog_versions = {"msvc": ["14.42"], "sdk": ["26100"]}
+        win._catalog_versions = {"msvc": ["14.42"], "sdk": ["10.0.26100.0"]}
         win.msvc_edit.setText("14.99")
         cfg = win._collect_config()
         self.assertIn("14.99", win._version_choice_error(cfg))
 
     def test_version_choice_error_accepts_prefix_and_full_sdk(self):
         win = self.win
-        win._catalog_versions = {"msvc": ["14.42"], "sdk": ["26100"]}
+        win._catalog_versions = {"msvc": ["14.42"], "sdk": ["10.0.26100.0"]}
         win.msvc_edit.setText("14.4")  # 唯一前缀
         win.sdk_edit.setText("10.0.26100.0")  # 完整 SDK 版本号
         cfg = win._collect_config()
         self.assertEqual(win._version_choice_error(cfg), "")
 
-        win._catalog_versions = {"msvc": ["14.40", "14.42"], "sdk": ["26100"]}
+        win.sdk_edit.setText("10.0.26100")  # 三段前缀
+        self.assertEqual(win._version_choice_error(win._collect_config()), "")
+        win.sdk_edit.setText("26100")  # 单独 build 号
+        self.assertEqual(win._version_choice_error(win._collect_config()), "")
+
+        win._catalog_versions = {"msvc": ["14.40", "14.42"], "sdk": ["10.0.26100.0"]}
         win.msvc_edit.setText("14.4")  # 多个候选前缀不唯一
         self.assertIn("14.4", win._version_choice_error(win._collect_config()))
 

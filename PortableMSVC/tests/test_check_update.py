@@ -173,14 +173,14 @@ class FetchReleasesTest(unittest.TestCase):
 
 
 class LatestToolsTest(unittest.TestCase):
-    """latest_msvc_full / latest_sdk_build 的解析与兜底。"""
+    """latest_msvc_full / latest_sdk_version 的解析与兜底。"""
 
     @staticmethod
-    def _catalog(version="14.42.34433.0", sdk_pid="x.windows11sdk.26100"):
+    def _catalog(version="14.42.34433.0", sdk_version="10.0.26100.0"):
         catalog = mock.Mock()
         catalog.resolve_msvc.return_value = ("14.42", "pid")
         catalog.package.return_value = {"version": version}
-        catalog.resolve_sdk.return_value = sdk_pid
+        catalog.resolve_sdk.return_value = (sdk_version, "x.windows11sdk.26100")
         return catalog
 
     def test_full_version_from_package(self):
@@ -194,8 +194,8 @@ class LatestToolsTest(unittest.TestCase):
         catalog.package.return_value = None
         self.assertEqual(check_update.latest_msvc_full(catalog), "14.42")
 
-    def test_sdk_build_from_package_id(self):
-        self.assertEqual(check_update.latest_sdk_build(self._catalog()), "26100")
+    def test_sdk_version_from_resolve(self):
+        self.assertEqual(check_update.latest_sdk_version(self._catalog()), "10.0.26100.0")
 
 
 class MainStateTest(unittest.TestCase):
@@ -235,7 +235,7 @@ class MainStateTest(unittest.TestCase):
         catalog = mock.Mock()
         catalog.resolve_msvc.return_value = ("14.51", "pid")
         catalog.package.return_value = {"version": f"{cls.MSVC}.0"}
-        catalog.resolve_sdk.return_value = "x.windows11sdk.28000"
+        catalog.resolve_sdk.return_value = ("10.0.28000.0", "x.windows11sdk.28000")
         return catalog
 
     def _output(self, text: str, key: str) -> str:
@@ -250,7 +250,7 @@ class MainStateTest(unittest.TestCase):
         self.assertEqual(self._output(text, "updated"), "true")
         self.assertEqual(json.loads(self._output(text, "missing")), ["x64,x86", "x64,arm64"])
         self.assertEqual(self._output(text, "msvc_full"), self.MSVC)
-        self.assertEqual(self._output(text, "sdk_build"), "28000")
+        self.assertEqual(self._output(text, "sdk_version"), "10.0.28000.0")
 
     def test_same_version_only_missing_combo(self):
         code, text = self._run_main(tags={f"msvc-{self.MSVC}-x64_x86"})
@@ -264,6 +264,7 @@ class MainStateTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(self._output(text, "updated"), "false")
         self.assertEqual(self._output(text, "missing"), "[]")
+        self.assertEqual(self._output(text, "sdk_version"), "10.0.28000.0")
 
     def test_marker_maps_toolset_tag_to_manifest_version(self):
         """tag 是工具链版本、备注标记才是清单版本：组合齐备时应判定无更新。"""

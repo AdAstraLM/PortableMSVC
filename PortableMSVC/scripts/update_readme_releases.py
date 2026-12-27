@@ -6,7 +6,7 @@
 
 用法：
   python scripts/update_readme_releases.py --readme README.md \
-      --tag msvc-14.51.36231-x64_x86 --sdk 28000 --size 152043520 \
+      --tag msvc-14.51.36231-x64_x86 --sdk 10.0.28000.0 --size 152043520 \
       --date 2026/12/10 --vs latest --targets x64,x86
 """
 
@@ -33,7 +33,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="更新 README 下载表格（保留最近 N 个版本）")
     ap.add_argument("--readme", required=True, help="README 路径")
     ap.add_argument("--tag", required=True, help="Release tag，如 msvc-14.51.36231-x64_x86")
-    ap.add_argument("--sdk", required=True, help="Windows SDK build 号，如 28000")
+    ap.add_argument(
+        "--sdk",
+        required=True,
+        help="Windows SDK 完整版本，如 10.0.28000.0（三段输入会规范化为四段）",
+    )
     ap.add_argument("--size", required=True, type=int, help="归档字节数")
     ap.add_argument("--date", required=True, help="发布日期（Release 创建日期），如 2026/12/10")
     ap.add_argument("--vs", default="", help="VS 通道（latest/2026/2022），仅用于兜底推断")
@@ -62,11 +66,11 @@ def main() -> int:
 
     path = Path(args.readme)
     text = path.read_text(encoding="utf-8")
-    row = build_row(
-        args.tag, args.sdk, args.size, args.date, args.vs, args.targets, archive_ext=args.ext
-    )
     known = {t.strip() for t in args.known_tags.split(",") if t.strip()} or None
     try:
+        row = build_row(
+            args.tag, args.sdk, args.size, args.date, args.vs, args.targets, archive_ext=args.ext
+        )
         updated = update_download_table(
             text, row, targets=args.targets, keep=args.keep, known_tags=known
         )

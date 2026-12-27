@@ -197,7 +197,7 @@ class CatalogWorkerSmokeTest(unittest.TestCase):
         class _FakeCatalog:
             def __init__(self, vs, preview=False):
                 self.msvc_versions = {"14.4": "a", "14.42": "b"}
-                self.sdk_versions = {"26100": "c", "28000": "d"}
+                self.sdk_versions = {"10.0.26100.0": "c", "10.0.28000.0": "d"}
 
         out = {}
         worker = catalog_mod.CatalogWorker("latest")
@@ -207,7 +207,7 @@ class CatalogWorkerSmokeTest(unittest.TestCase):
             worker.run()
 
         self.assertEqual(out["msvc"], ["14.42", "14.4"])
-        self.assertEqual(out["sdk"], ["28000", "26100"])
+        self.assertEqual(out["sdk"], ["10.0.28000.0", "10.0.26100.0"])
 
     def test_failure_emits_message(self):
         class _BoomCatalog:

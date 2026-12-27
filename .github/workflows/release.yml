@@ -83,7 +83,7 @@ jobs:
       updated: ${{ steps.check.outputs.updated }}
       missing: ${{ steps.check.outputs.missing }}
       msvc_full: ${{ steps.check.outputs.msvc_full }}
-      sdk_build: ${{ steps.check.outputs.sdk_build }}
+      sdk_version: ${{ steps.check.outputs.sdk_version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -106,6 +106,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           FORCE_BUILD: ${{ inputs.force_build || 'false' }}
+          SDK_VERSION: ${{ steps.check.outputs.sdk_version }}
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             if [ "$FORCE_BUILD" = "true" ]; then
@@ -125,13 +126,13 @@ jobs:
           | 运行模式 | ${mode} |
           | VS 通道 | \`${{ inputs.vs || 'latest' }}\` |
           | 最新 MSVC（清单版本） | \`${{ steps.check.outputs.msvc_full }}\` |
-          | 最新 Windows SDK（build 号） | \`${{ steps.check.outputs.sdk_build }}\` |
+          | 最新 Windows SDK（完整版本） | \`${SDK_VERSION:-}\` |
           | 待构建组合（自动触发矩阵使用） | \`${{ steps.check.outputs.missing }}\` |
 
           ### 字段说明
           - **检测状态**：\`true\` = 有新版本或缺少架构组合；\`false\` = 最新版本的标准组合均已发布；\`error\` = 清单或 GitHub API 检查失败。
           - **最新 MSVC（清单版本）**：VS 清单中的组件版本，可能与 Release tag 的工具链版本号不同。
-          - **最新 Windows SDK（build 号）**：完整版本号写作 \`10.0.<build>.0\`（与 Release 说明中的写法一致）。
+          - **最新 Windows SDK（完整版本）**：完整版本号（如 \`10.0.28000.0\`），与 Release 说明中的写法一致；检测失败时为空。
           - **待构建组合（自动触发矩阵使用）**：自动触发时需要构建（含失败补建）的架构组合列表，供构建矩阵使用。
             \`[]\` 在检测状态为 \`false\` 时表示该版本的标准组合（x64,x86 / x64,arm64）均已发布，自动触发无需补建；
             检测状态为 \`error\` 时同样输出 \`[]\`，仅表示未计算，不代表已发布；手动触发决定构建时忽略此值，实际构建 \`targets\` 所选组合。
@@ -148,7 +149,7 @@ jobs:
           echo "updated = ${{ steps.check.outputs.updated }}"
           echo "missing = ${{ steps.check.outputs.missing }}"
           echo "msvc    = ${{ steps.check.outputs.msvc_full }}"
-          echo "sdk     = ${{ steps.check.outputs.sdk_build }}"
+          echo "sdk     = ${{ steps.check.outputs.sdk_version }}"
 
   build:
     name: 构建并发布 ${{ matrix.targets }}
@@ -215,7 +216,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $sdk = "${{ needs.check.outputs.sdk_build }}"
+          $sdk = "${{ needs.check.outputs.sdk_version }}"
           $channel = "${{ inputs.vs || 'latest' }}"
           $combo = "${{ matrix.targets }}"
           $slug = $combo -replace ',', '_'
@@ -246,10 +247,10 @@ jobs:
             $ver = $m.Groups[1].Value
             Write-Output "构建未提供版本，按归档名推断: $ver"
           }
-          # 同理，SDK build 号退化为构建输出的完整版本（如 10.0.28000.0）
+          # 同理，SDK 完整版本退化为构建输出（如 10.0.28000.0 / 11.0.x.0）
           if (-not $sdk) {
             $sdkFull = "${{ steps.build.outputs.sdk_version }}"
-            if ($sdkFull -match '^10\.0\.(\d+)') { $sdk = $Matches[1] }
+            if ($sdkFull -match '^\d+\.\d+\.\d+\.\d+$') { $sdk = $sdkFull }
           }
           # 主机架构取构建输出的实际值；build 未提供时退化为 workflow 传入的默认 x64
           $hostArch = "${{ steps.build.outputs.host }}"
@@ -290,7 +291,7 @@ jobs:
           $comboText = ($targetsList -join " + ")
           $sessionBats = ($targetsList | ForEach-Object { "setup_$_.bat" }) -join " / "
           $installBats = ($targetsList | ForEach-Object { "setup_$($_)_install.bat" }) -join " / "
-          $sdkText = if ($sdk) { "10.0.$sdk.0" } else { "未知" }
+          $sdkText = if ($sdk) { $sdk } else { "未知" }
 
           $notesLines = @(
             "## 便携版 MSVC 工具链 v$ver（$comboText）"
@@ -423,7 +424,7 @@ jobs:
           # build 全部被取消 / 未产出时退化为最新一个 msvc-* Release 的 tag，
           # SDK 号退化为该 Release 说明里的值
           ver="${{ needs.build.outputs.msvc_full }}"
-          sdk="${{ needs.check.outputs.sdk_build }}"
+          sdk="${{ needs.check.outputs.sdk_version }}"
           if [ -z "$ver" ]; then
             newest=$(gh release list --limit 100 --json tagName,createdAt,isDraft \
               --jq '[.[] | select(.isDraft == false) | select(.tagName | startswith("msvc-"))]
@@ -448,10 +449,10 @@ jobs:
             fi
             row_sdk="$sdk"
             if [ -z "$row_sdk" ]; then
-              row_sdk=$(python -c "import json,re;b=json.load(open('/tmp/release.json')).get('body') or '';m=re.search(r'Windows SDK: 10\.0\.(\d+)',b);print(m.group(1) if m else '')")
+              row_sdk=$(python -c "import json,re;b=json.load(open('/tmp/release.json')).get('body') or '';m=re.search(r'Windows SDK: (\d+\.\d+\.\d+\.\d+)',b);print(m.group(1) if m else '')")
             fi
             if [ -z "$row_sdk" ]; then
-              echo "跳过 $tag：无法确定 Windows SDK build 号"
+              echo "跳过 $tag：无法确定 Windows SDK 版本"
               continue
             fi
             size=$(python -c "import json;print(json.load(open('/tmp/release.json'))['assets'][0]['size'])")

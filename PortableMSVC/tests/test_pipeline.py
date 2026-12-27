@@ -390,6 +390,10 @@ class CriticalMsvcPkgTest(unittest.TestCase):
         self.assertTrue(is_crit("microsoft.vc.14.42.crt.headers.base"))
         self.assertTrue(is_crit("microsoft.vc.14.42.crt.x64.desktop.base"))
         self.assertTrue(is_crit("microsoft.vc.14.42.crt.arm.desktop.base"))
+        # 历史/未来多段版本号（14.42.17.12 / 15.0.12345）同样识别为关键包
+        self.assertTrue(is_crit("microsoft.vc.14.42.17.12.tools.hostx64.targetx64.base"))
+        self.assertTrue(is_crit("microsoft.vc.15.0.12345.tools.hostx64.targetx64.base"))
+        self.assertTrue(is_crit("microsoft.vc.15.0.12345.crt.x64.desktop.base"))
         # 可选：premium 变体 / res / asan / pgo / store / redist / source
         self.assertFalse(is_crit("microsoft.vc.14.42.premium.tools.hostx64.targetx64.base"))
         self.assertFalse(is_crit("microsoft.vc.14.42.tools.hostx64.targetx64.res.base"))
@@ -483,13 +487,17 @@ class _FakeMsvcCatalog:
 
 
 def _make_post_process_env(
-    tmp: Path, host: str = "x64", targets: list[str] | None = None
+    tmp: Path,
+    host: str = "x64",
+    targets: list[str] | None = None,
+    sdk_major: str = "10",
+    sdk_dir: str = "10.0.26100.0",
 ) -> Pipeline:
-    """构造 _post_process 可运行的最小目录树（MSVC 14.42 + SDK 10.0.26100.0）。"""
+    """构造 _post_process 可运行的最小目录树（MSVC 14.42 + 指定 SDK 版本）。"""
     cfg = PipelineConfig(output_dir=tmp, host=host, targets=targets or ["x64"])
     p = Pipeline(cfg)
     (p.msvc_dir / "VC/Tools/MSVC/14.42").mkdir(parents=True)
-    (p.msvc_dir / "Windows Kits/10/bin/10.0.26100.0").mkdir(parents=True)
+    (p.msvc_dir / f"Windows Kits/{sdk_major}/bin/{sdk_dir}").mkdir(parents=True)
     return p
 
 
@@ -842,6 +850,16 @@ class SetupBatToolsTest(unittest.TestCase):
         self.assertNotIn("VCPKG_ROOT", content)
         self.assertIn(r"CommonExtensions\Microsoft\CMake\Ninja", content)
 
+    def test_setup_and_install_bat_use_sdk_major(self):
+        """未来 SDK 主版本（如 11）时，脚本路径应使用 Windows Kits\\11。"""
+        sdkv = "11.0.30000.0"
+        setup = pipeline_mod._render_setup_bat("x64", "x64", "14.42", sdkv, sdk_major="11")
+        self.assertIn(r"Windows Kits\11\bin\11.0.30000.0\x64", setup)
+        install = pipeline_mod._render_env_install_bat("x64", "x64", "14.42", sdkv, sdk_major="11")
+        enc = re.search(r"EncodedCommand ([A-Za-z0-9+/=]+)", install).group(1)
+        ps = base64.b64decode(enc).decode("utf-16-le")
+        self.assertIn(r"Windows Kits\11\bin\11.0.30000.0", ps)
+
     def test_install_bat_registers_extra_tools(self):
         content = pipeline_mod._render_env_install_bat("x64", "x86", "14.42", "10.0.26100.0")
         enc = re.search(r"EncodedCommand ([A-Za-z0-9+/=]+)", content).group(1)
@@ -860,6 +878,33 @@ class SetupBatToolsTest(unittest.TestCase):
 
     def test_config_vcpkg_default_enabled(self):
         self.assertTrue(PipelineConfig(output_dir=Path(".")).vcpkg)
+
+
+class SdkRootTest(unittest.TestCase):
+    """Windows Kits 主版本目录自动识别（不再写死 10）。"""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="msvcgui_sdkroot_"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_dynamic_major_from_resolved_sdk_version(self):
+        p = _make_post_process_env(self.tmp, sdk_major="11", sdk_dir="11.0.30000.0")
+        p.sdk_version = "11.0.30000.0"
+        self.assertEqual(p._sdk_root(), p.msvc_dir / "Windows Kits/11")
+        p._post_process("14.42")
+        self.assertTrue((p.msvc_dir / "Windows Kits/11/bin/11.0.30000.0").is_dir())
+        result = pipeline_mod.PipelineResult()
+        p._write_setup_bats("14.42", result)
+        setup = (p.msvc_dir / "setup_x64.bat").read_text(encoding="ascii")
+        self.assertIn(r"Windows Kits\11\bin\11.0.30000.0", setup)
+
+    def test_missing_windows_kits_raises(self):
+        p = Pipeline(PipelineConfig(output_dir=self.tmp, targets=["x64"]))
+        p.msvc_dir.mkdir(parents=True)
+        with self.assertRaises(RuntimeError):
+            p._sdk_root()
 
 
 # ------------------------------------------------------------------ 工具方法与解析

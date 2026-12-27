@@ -9,12 +9,24 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
 import ssl
 import time
 import urllib.error
 import urllib.request
 
-from .common import USER_AGENT, sanitize_url, version_key
+from .common import (
+    USER_AGENT,
+    normalize_sdk_version,
+    parse_sdk_version,
+    sanitize_url,
+    sdk_version_matches,
+    version_key,
+)
+
+# SDK 组件包 id 形如 microsoft.visualstudio.component.windows11sdk.28000
+# 兼容未来主版本（windows12sdk / windows13sdk 等），不再写死 10 / 11 前缀
+_SDK_COMPONENT_RE = re.compile(r"^microsoft\.visualstudio\.component\.windows\d+sdk\.(\d+)$")
 
 MANIFEST_URLS = {
     "latest": "https://aka.ms/vs/stable/channel",
@@ -108,7 +120,7 @@ class VSCatalog:
             self.packages.setdefault(p["id"].lower(), []).append(p)
 
         self.msvc_versions: dict[str, str] = {}  # 显示版本 -> 包 id
-        self.sdk_versions: dict[str, str] = {}  # SDK 版本号 -> 包 id
+        self.sdk_versions: dict[str, str] = {}  # SDK 完整版本号（如 10.0.28000.0）-> 包 id
         self._collect_versions()
 
     # ------------------------------------------------------------------ 版本收集
@@ -123,12 +135,12 @@ class VSCatalog:
                 # 提取 "14.42"（段 2-3）；段数不足或版本段非纯数字时跳过（防畸形 id）
                 if len(parts) >= 4 and parts[2].isdigit() and parts[3].isdigit():
                     self.msvc_versions[f"{parts[2]}.{parts[3]}"] = pid
-            elif pid.startswith("microsoft.visualstudio.component.windows10sdk.") or pid.startswith(
-                "microsoft.visualstudio.component.windows11sdk."
-            ):
-                pver = pid.split(".")[-1]
-                if pver.isnumeric():
-                    self.sdk_versions[pver] = pid
+            else:
+                sdk_match = _SDK_COMPONENT_RE.match(pid)
+                if sdk_match:
+                    full = self._sdk_full_version(pid, sdk_match.group(1))
+                    if full:
+                        self.sdk_versions[full] = pid
 
         if not self.preview:
             # 非预览模式下，剔除预览版工具链对应的版本号
@@ -138,6 +150,37 @@ class VSCatalog:
                 pver = ".".join((preview_pkgs[0].get("version") or "").split(".")[:2])
                 if pver and pver[0].isnumeric():
                     self.msvc_versions.pop(pver, None)
+
+    def _sdk_full_version(self, pid: str, build: str) -> str:
+        """从 SDK 组件包及其依赖推导完整 SDK 版本（major.minor.build.0）。
+
+        新版清单里组件 id 只带 build 号（如 windows11sdk.28000），依赖包
+        （如 Win11SDK_10.0.28000）的 version 字段（10.0.28000.6）或 id 才带
+        major/minor；依赖包 version 末段是包维护修订号，不是 SDK 目录版本，
+        因此统一归一化为 major.minor.build.0（未来 11/12 主版本同样适用）。
+        """
+        pkg = self.packages[pid][0] if self.packages.get(pid) else {}
+        deps = pkg.get("dependencies") or {}
+        dep_ids = list(deps) if isinstance(deps, dict) else list(deps)
+        for dep_id in dep_ids:
+            dep_pkgs = self.packages.get(str(dep_id).lower())
+            dep_version = (dep_pkgs[0].get("version") or "") if dep_pkgs else ""
+            parsed = parse_sdk_version(dep_version) if dep_version else None
+            if parsed:
+                return f"{parsed[0]}.{parsed[1]}.{parsed[2]}.0"
+            # 依赖包缺 version 时，尝试从依赖 id 内嵌的版本号提取（如 Win11SDK_10.0.28000）
+            embedded = re.search(r"(\d+\.\d+\.\d+)", str(dep_id))
+            if embedded:
+                return normalize_sdk_version(embedded.group(1))
+        # 兼容旧清单/测试夹具：无依赖版本信息时，历史 windows10/11sdk 组件按 10.0.<build>.0 回退
+        if pid.startswith(
+            (
+                "microsoft.visualstudio.component.windows10sdk.",
+                "microsoft.visualstudio.component.windows11sdk.",
+            )
+        ):
+            return normalize_sdk_version(f"10.0.{build}")
+        return ""
 
     # ------------------------------------------------------------------ 版本解析
     def _resolve_version(self, versions: dict[str, str], version: str, label: str) -> str:
@@ -176,16 +219,28 @@ class VSCatalog:
         display = pid.removeprefix("microsoft.vc.").removesuffix(".tools.hostx64.targetx64.base")
         return display, pid
 
-    def resolve_sdk(self, version: str = "") -> str:
-        """根据（可能为空的）版本号解析出 SDK 包 id。
+    def resolve_sdk(self, version: str = "") -> tuple[str, str]:
+        """根据（可能为空的）版本号解析出 (完整版本号, SDK 包 id)。
 
-        支持完整版本号（"10.0.26100.0"）与 build 号（"26100"）两种写法。
+        支持完整版本号（"10.0.26100.0"）、三段版本（"10.0.26100"）
+        与 build 号（"26100"）三种写法；空串取数值最新版本。
         """
-        if version.startswith("10.0.") and version.endswith(".0"):
-            build = version.removeprefix("10.0.").removesuffix(".0")
-            if build.isdigit():
-                version = build  # 完整 SDK 版本号 → 归一化为 build 号
-        return self._resolve_version(self.sdk_versions, version, "Windows SDK")
+        if not self.sdk_versions:
+            raise ManifestError(
+                "清单中未找到可用的 Windows SDK 版本（可能是清单结构变化，或网络返回了异常数据）"
+            )
+        if not version.strip():
+            latest = max(self.sdk_versions, key=version_key)
+            return latest, self.sdk_versions[latest]
+        cands = [v for v in self.sdk_versions if sdk_version_matches(version, v)]
+        if len(cands) == 1:
+            return cands[0], self.sdk_versions[cands[0]]
+        if len(cands) > 1:
+            raise ManifestError(
+                f"Windows SDK {version} 匹配到多个候选，请指定完整版本号: "
+                + ", ".join(sorted(cands))
+            )
+        raise ManifestError(f"未知的 Windows SDK 版本: {version}")
 
     # ------------------------------------------------------------------ 包查询
     def package(self, pid: str, lang: str | None = "en-US") -> dict | None:
