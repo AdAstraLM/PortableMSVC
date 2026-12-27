@@ -15,8 +15,8 @@
 #      手动触发（workflow_dispatch）默认同样按检测结果决定是否构建（无更新时只跑测试与
 #      版本检测），勾选「强制构建（force_build）」时才忽略检测结果、强制构建所选组合。
 #   4. 收尾 job（publish，ubuntu，串行）在全部构建结束后统一：
-#      把本次版本写进 README「下载与安装」章节的表格（中英两版，每份各保留 6 行 = 两张表各 3 行）并提交，
-#      再清理旧 Release（仅保留最近发布的 6 个 msvc-* Release，常规自动发布下等价于 3 个版本 × 2 个标准组合）。
+#      先清理旧 Release（仅保留最近发布的 6 个 msvc-* Release，常规自动发布下等价于 3 个版本 × 2 个标准组合），
+#      再把本次版本写进 README「下载与安装」章节的表格（中英两版，每份各保留 6 行 = 两张表各 3 行）并提交。
 #   5. 幂等与并发：Release 已存在且附件完整时跳过重建；concurrency 锁避免并发重复构建。
 #
 # 触发方式：
@@ -24,7 +24,8 @@
 #   - workflow_dispatch: 手动触发，可选择 VS 通道、目标架构组合与强制构建（force_build）
 #
 # 注意：
-#   - GitHub 对 60 天无任何提交的仓库会暂停 schedule 触发，届时请手动触发一次
+#   - GitHub 对 60 天无任何提交的仓库会暂停 schedule 触发，届时请手动触发并按需选择 targets
+#     （默认只构建 x64,x86；x64,arm64 需另选一次或等下次定时任务补建）
 #   - Release tag 格式: msvc-<完整版本>-<架构组合>，如 msvc-14.42.34433-x64_x86
 name: 每月 MSVC 便携版自动发布
 
@@ -125,15 +126,15 @@ jobs:
           | VS 通道 | \`${{ inputs.vs || 'latest' }}\` |
           | 最新 MSVC（清单版本） | \`${{ steps.check.outputs.msvc_full }}\` |
           | 最新 Windows SDK（build 号） | \`${{ steps.check.outputs.sdk_build }}\` |
-          | 待构建组合（仅自动触发） | \`${{ steps.check.outputs.missing }}\` |
+          | 待构建组合（自动触发矩阵使用） | \`${{ steps.check.outputs.missing }}\` |
 
           ### 字段说明
           - **检测状态**：\`true\` = 有新版本或缺少架构组合；\`false\` = 最新版本的标准组合均已发布；\`error\` = 清单或 GitHub API 检查失败。
           - **最新 MSVC（清单版本）**：VS 清单中的组件版本，可能与 Release tag 的工具链版本号不同。
           - **最新 Windows SDK（build 号）**：完整版本号写作 \`10.0.<build>.0\`（与 Release 说明中的写法一致）。
-          - **待构建组合（仅自动触发）**：自动触发时需要构建（含失败补建）的架构组合列表，供构建矩阵使用。
+          - **待构建组合（自动触发矩阵使用）**：自动触发时需要构建（含失败补建）的架构组合列表，供构建矩阵使用。
             \`[]\` 在检测状态为 \`false\` 时表示该版本的标准组合（x64,x86 / x64,arm64）均已发布，自动触发无需补建；
-            检测状态为 \`error\` 时该值同样为空，仅表示未计算，不代表已发布；手动触发决定构建时忽略此值，实际构建 \`targets\` 所选组合。
+            检测状态为 \`error\` 时同样输出 \`[]\`，仅表示未计算，不代表已发布；手动触发决定构建时忽略此值，实际构建 \`targets\` 所选组合。
 
           ### 触发行为
           - **自动触发（schedule）**：仅当检测状态为 \`true\` 时启动构建，且只构建缺失的组合；无更新时不占用 Windows runner。某个组合构建失败后，下次自动触发会自动补建该组合。
@@ -228,9 +229,14 @@ jobs:
 
           # 版本号取构建出的实际工具链版本（包内 VC/Tools/MSVC 目录名），
           # 使 tag / README / 归档名三者一致，用户可用 cl 版本核对；
-          # 清单组件版本另存为备注里的机器可读标记，供 check_update 判断更新
+          # 清单组件版本另存为备注里的机器可读标记，供 check_update 判断更新。
+          # check 失败（force_build 场景）时回退到构建输出，避免缺失标记导致后续检测误判。
           $ver = "${{ steps.build.outputs.msvc_full }}"
           $manifestVer = "${{ needs.check.outputs.msvc_full }}"
+          if (-not $manifestVer) {
+            $manifestVer = "${{ steps.build.outputs.manifest_full }}"
+            if ($manifestVer) { Write-Output "检测未提供清单版本，使用构建输出: $manifestVer" }
+          }
           if (-not $ver) {
             $m = [regex]::Match($archive.Name, '^PortableMSVC-(\d+(?:\.\d+)+)-')
             if (-not $m.Success) {
@@ -363,9 +369,9 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-  # 收尾 job：并行构建各自发布 Release 后，统一同步双语 README 表格并清理旧版本
+  # 收尾 job：并行构建各自发布 Release 后，先清理旧版本，再同步双语 README 表格
   publish:
-    name: 同步 README 与清理旧 Release
+    name: 清理旧 Release 并同步 README
     needs: [check, build]
     # build 部分失败也继续（成功的组合仍需写进 README）；全部被取消则跳过
     if: always() && (needs.build.result == 'success' || needs.build.result == 'failure')
@@ -379,6 +385,30 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
+
+      # 仅保留最近发布的 6 个 msvc-* Release（常规自动发布下等价于 3 个版本 × 2 个标准组合），更旧的删除
+      # （连带 tag，避免堆积与未来冲突）。先清理再同步 README：同步时获取的 known tag 列表
+      # 才是清理后的真实列表，避免保留/写入指向已删除 Release 的死链。
+      - name: 清理旧 Release（保留最近 6 个）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          list() {
+            gh release list --limit 100 --json tagName,createdAt,isDraft \
+              --jq '[.[] | select(.isDraft == false) | select(.tagName | startswith("msvc-"))]'
+          }
+          count=$(list | jq 'length')
+          if [ "$count" -le 6 ]; then
+            echo "msvc-* Release 共 $count 个，无需清理"
+            exit 0
+          fi
+          while read -r tag; do
+            if [ -z "$tag" ]; then continue; fi
+            echo "删除旧 Release: $tag"
+            gh release delete "$tag" --yes --cleanup-tag
+          done < <(list | jq -r 'sort_by(.createdAt) | reverse | .[6:] | .[].tagName')
+          echo "清理完成，保留: $(list | jq -r 'sort_by(.createdAt) | reverse | .[:6] | map(.tagName) | join(", ")')"
 
       # 把本次发布的每个架构组合写进 README「下载与安装」章节的表格（中英两版，每份各保留最近 6 行 = 两张表各 3 行）。
       # 体积与日期直接读已发布 Release 的附件信息，避免在 job 之间传递大文件。
@@ -441,8 +471,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           # 仓库里实际存在的 msvc-* Release tag：用于剔除指向已删除 Release 的死链行
+          # 清理步骤已在本步骤之前执行；取不到 tag 列表时直接失败，避免静默关闭死链剔除
           known=$(gh release list --limit 100 --json tagName,isDraft \
-            --jq '[.[] | select(.isDraft == false) | select(.tagName | startswith("msvc-")) | .tagName] | join(",")') || known=""
+            --jq '[.[] | select(.isDraft == false) | select(.tagName | startswith("msvc-")) | .tagName] | join(",")')
+          if [ -z "$known" ]; then
+            echo "::error::无法获取现存 Release tag 列表，中止 README 同步以免保留死链"
+            echo "README 同步失败：无法获取现存 Release tag 列表，未修改表格" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           echo "已知 Release tag: $known"
 
           apply_rows() {
@@ -489,26 +525,3 @@ jobs:
           echo "::error::README 同步连续失败，Release 不受影响，请手动重试"
           echo "README 同步失败，Release 已发布但下载表格未更新" >> "$GITHUB_STEP_SUMMARY"
           exit 1
-
-      # 仅保留最近发布的 6 个 msvc-* Release（常规自动发布下等价于 3 个版本 × 2 个标准组合），更旧的删除
-      # （连带 tag，避免堆积与未来冲突）
-      - name: 清理旧 Release（保留最近 6 个）
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          list() {
-            gh release list --limit 100 --json tagName,createdAt,isDraft \
-              --jq '[.[] | select(.isDraft == false) | select(.tagName | startswith("msvc-"))]'
-          }
-          count=$(list | jq 'length')
-          if [ "$count" -le 6 ]; then
-            echo "msvc-* Release 共 $count 个，无需清理"
-            exit 0
-          fi
-          while read -r tag; do
-            if [ -z "$tag" ]; then continue; fi
-            echo "删除旧 Release: $tag"
-            gh release delete "$tag" --yes --cleanup-tag
-          done < <(list | jq -r 'sort_by(.createdAt) | reverse | .[6:] | .[].tagName')
-          echo "清理完成，保留: $(list | jq -r 'sort_by(.createdAt) | reverse | .[:6] | map(.tagName) | join(", ")')"

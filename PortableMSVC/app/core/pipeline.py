@@ -352,6 +352,21 @@ def _payload_field(payload: dict, key: str, context: str) -> str:
     return value
 
 
+def _manifest_component_version(catalog: VSCatalog, pid: str, fallback: str) -> str:
+    """取清单包的组件版本（前三段数字），缺失时回退到显示版本。
+
+    与 check_update.latest_msvc_full 的判定口径一致：Release tag 使用包内工具链版本，
+    而版本检测依赖备注里的清单组件版本，二者在发布说明中分开记录。
+    """
+    pkg = catalog.package(pid)
+    if pkg:
+        raw = pkg.get("version") or ""
+        digits = [seg for seg in raw.split(".") if seg.isdigit()]
+        if digits:
+            return ".".join(digits[:3])
+    return fallback
+
+
 class Pipeline:
     def __init__(
         self,
@@ -439,6 +454,7 @@ class Pipeline:
             msvc_ver, msvc_pid = catalog.resolve_msvc(self.cfg.msvc_version)
             sdk_pid = catalog.resolve_sdk(self.cfg.sdk_version)
             result.msvc_version = msvc_ver
+            result.manifest_version = _manifest_component_version(catalog, msvc_pid, msvc_ver)
             # SDK 包 id 末段为 build 号（如 26100），完整版本为 10.0.<build>.0
             result.sdk_version = f"10.0.{sdk_pid.split('.')[-1]}.0"
             self.on_log(f"选定 MSVC v{msvc_ver} / Windows SDK v{result.sdk_version}")
@@ -511,6 +527,7 @@ class Pipeline:
                 f"microsoft.vc.{msvc_ver}.premium.tools.host{host}.target{target}.base",
                 f"microsoft.vc.{msvc_ver}.pgo.{target}.base",
             ]
+            # ASan 仅随 x64/x86 目标附带（arm64 不纳入发布包，README 已注明）
             if target in ("x86", "x64"):
                 pkg_names.append(f"microsoft.vc.{msvc_ver}.asan.{target}.base")
 

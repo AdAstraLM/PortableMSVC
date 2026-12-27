@@ -5,9 +5,10 @@
 
 输出（写入 $GITHUB_OUTPUT；非 CI 环境打印到 stdout）：
   updated    三态：true（有新版本或缺组合）/ false（无更新）/ error（检查失败）
-  missing    缺失的架构组合 JSON 数组（如 ["x64,x86"]），供 workflow matrix 使用
-  msvc_full  最新 MSVC 完整版本号（如 14.42.34433）
-  sdk_build  Windows SDK build 号（如 26100）
+  missing    缺失的架构组合 JSON 数组（如 ["x64,x86"]），供 workflow matrix 使用；
+             error 时固定输出 []（仅表示未计算，不代表已发布）
+  msvc_full  最新 MSVC 完整版本号（如 14.42.34433）；清单解析失败时不输出
+  sdk_build  Windows SDK build 号（如 26100）；清单解析失败时不输出
 
 判定逻辑：
   1. 按 --vs 所选通道解析 VS 清单（默认 aka.ms/vs/stable/channel），取最新 MSVC 工具链包，
@@ -183,10 +184,12 @@ def main(argv: list[str] | None = None) -> int:
         # 预期异常：清单获取/解析失败，信息清晰，不误判为"无更新"
         print(f"[check_update] 清单解析失败: {exc}", file=sys.stderr)
         emit("updated", "error")
+        emit("missing", "[]")
         return 1  # 非零退出让 job 标红，避免每月 cron 静默失败
     except Exception:  # noqa: BLE001 —— 未知异常（如清单结构变化）打印完整堆栈
         traceback.print_exc()
         emit("updated", "error")
+        emit("missing", "[]")
         return 1
 
     print(f"[check_update] 清单最新 MSVC v{msvc_full} / SDK build {sdk_build}")
@@ -206,12 +209,14 @@ def main(argv: list[str] | None = None) -> int:
     except (urllib.error.URLError, RuntimeError) as exc:
         print(f"[check_update] 查询 GitHub Releases 失败: {exc}", file=sys.stderr)
         emit("updated", "error")
+        emit("missing", "[]")
         emit("msvc_full", msvc_full)
         emit("sdk_build", sdk_build)
         return 1  # 同上：非零退出，让故障可见
     except Exception:  # noqa: BLE001
         traceback.print_exc()
         emit("updated", "error")
+        emit("missing", "[]")
         emit("msvc_full", msvc_full)
         emit("sdk_build", sdk_build)
         return 1

@@ -144,8 +144,8 @@ def _run_process(
 ) -> tuple[int, str]:
     """运行子进程并等待结束，支持取消与超时（超时/取消均会终止子进程）。
 
-    输出写入临时文件避免管道阻塞（msiexec/7z 输出可能超过管道缓冲）；
-    返回 (returncode, 输出内容)。取消时抛 CancelledError。
+    输出写入临时文件避免管道阻塞（msiexec/msiextract 输出可能超过管道缓冲）；
+    返回 (returncode, 输出内容)。取消时抛 CancelledError；超时返回非零退出码（-1）。
     """
     import tempfile
     import time
@@ -158,6 +158,7 @@ def _run_process(
             stderr=subprocess.STDOUT,
             text=True,
         )
+        timed_out = False
         start = time.monotonic()
         while proc.poll() is None:
             if is_cancelled and is_cancelled():
@@ -167,11 +168,14 @@ def _run_process(
                 if log:
                     log(f"子进程执行超时（>{timeout:.0f}s），已强制终止: {cmd[0]}")
                 _terminate(proc)
+                timed_out = True
                 break
             time.sleep(0.2)
         out.flush()
         out.seek(0)
         output = out.read()
+    if timed_out:
+        return -1, output
     return proc.returncode or 0, output
 
 

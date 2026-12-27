@@ -50,7 +50,7 @@ Two ways to use it: a PySide6 GUI for day-to-day packaging, and headless scripts
 | Channel | What you get | Where |
 |---|---|---|
 | **GitHub Releases (recommended)** | Prebuilt archives, unzip and go; every version ships an x64 + x86 and an x64 + arm64 package | [Go to Releases](../../releases) |
-| **Build locally** | Choose VS channel / host and target architectures / MSVC and SDK versions yourself | [See Quick start](#quick-start) |
+| **Build locally** | Choose VS channel / host and target architectures / MSVC and SDK versions yourself | [See Development](#development) |
 | **Nuitka build** | Package the GUI itself (`dist/PortableMSVC.dist/`) | [See Packaging to exe](#packaging-to-exe) |
 
 Up to the latest three versions for each target architecture are listed below (older releases are
@@ -80,7 +80,7 @@ CI rewrites these tables after every release, so they always show up to the late
 per architecture; the versions currently retained are listed in [Releases](../../releases) (older
 releases are pruned automatically).
 
-- **Architecture column**: it lists the **target** architectures you can compile for, unrelated to
+- **Targets column**: it lists the **target** architectures you can compile for, unrelated to
   the machine running the toolchain. Published archives always ship an x64-host compiler, so a
   64-bit Windows is required.
 - **Size column**: rounded from bytes using 1024-based units (MiB); the table shows `MB` for brevity.
@@ -98,7 +98,7 @@ After extraction you get a toolchain that mirrors the Visual Studio install layo
 `setup_<arch>.bat` to make it ready to use:
 
 - **MSVC toolset**: `cl.exe` / `link.exe` / `lib.exe` / `nmake.exe` / `ml.exe`, plus CRT headers
-  and libraries, ASan and PGO support
+  and libraries, PGO support, and ASan for x64 / x86 targets
 - **Windows SDK**: headers, libraries and UCRT under `Windows Kits/10`, plus the `signtool` code
   signing utility
 - **CMake + Ninja**: a working modern build front end out of the box
@@ -297,9 +297,9 @@ archive and publishes it to GitHub Releases:
 - **Publish**: every architecture combo becomes its own release (archive only; GitHub shows its
   SHA-256 digest next to the asset), with the combo encoded in the tag so packages never overwrite
   each other
-- **Write-back and cleanup**: after all builds finish, a final job updates both READMEs' download
-  tables and prunes releases beyond the 6 most recent ones (idempotent per tag, no commit when
-  unchanged)
+- **Write-back and cleanup**: after all builds finish, a final job first prunes releases beyond the
+  6 most recent ones, then updates both READMEs' download tables (idempotent per tag, no commit when
+  unchanged), so the tables only link to existing releases
 
 Release tags use the form `msvc-<full MSVC version>-<arch combo>` (e.g.
 `msvc-14.51.36231-x64_x86`, `msvc-14.51.36231-x64_arm64`). After a successful publish only the
@@ -321,20 +321,25 @@ Manual dispatch (Actions → 每月 MSVC 便携版自动发布 → Run workflow)
 | `targets` | Target architecture combos: x64,x86 / x64 / arm64 / x64,arm64 / x64,x86,arm64 | x64,x86 |
 | `force_build` | Force build (ignore detection result; for re-publishing or non-standard architecture combos) | off |
 
-Manual dispatch follows the same detection gate as scheduled runs by default: it builds the
-selected combo only when the check reports an update or missing combo (`true`); when there is no
-update, it runs just the unit tests and version check (usually finishes within half a minute,
-excluding runner queueing) without using a Windows runner or touching Releases/READMEs.
+Manual dispatch follows the same detection gate as scheduled runs by default, but builds only the
+combo(s) selected in `targets`: it builds them only when the check reports an update or missing
+combo (`true`); when there is no update, it runs just the unit tests and version check (usually
+finishes within half a minute, excluding runner queueing) without using a Windows runner or
+touching Releases/READMEs.
 To switch architecture combos, re-publish a version, or ignore the detection result (including a
 failed check), enable `force_build`; publishing still skips rebuilding when a release with the same
 tag already exists and passes asset validation (idempotent).
 
-First-time setup: push the repository to GitHub, then trigger the workflow once from the Actions
-page.
+First-time setup: push the repository to GitHub, then trigger the workflow from the Actions page.
+Manual dispatch builds only the selected `targets` combo (default `x64,x86`); run it once with
+`x64,x86` and once with `x64,arm64` to publish both standard combos (or wait for the next
+scheduled run to build the missing one).
 
 > GitHub pauses scheduled workflows after 60 days without commits; trigger the workflow manually
-> when that happens. The download tables in the Download and install section of both READMEs are
-> synced by CI after each release (3 rows per table, 6 in total) — no manual maintenance needed.
+> and select the needed `targets` when that happens (the default builds only `x64,x86`; select
+> `x64,arm64` separately or wait for the next scheduled run to build it). The download tables in
+> the Download and install section of both READMEs are synced by CI after each release (3 rows per
+> table, 6 in total) — no manual maintenance needed.
 
 ## License and notes
 

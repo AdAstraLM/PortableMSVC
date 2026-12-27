@@ -295,16 +295,19 @@ class MainStateTest(unittest.TestCase):
         self.assertEqual(json.loads(self._output(text, "missing")), ["x64,arm64"])
 
     def test_manifest_error_marks_error(self):
+        out = io.StringIO()
         with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": ""}):
             with (
                 mock.patch.object(
                     check_update, "VSCatalog", side_effect=check_update.ManifestError("boom")
                 ),
-                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stdout(out),
                 contextlib.redirect_stderr(io.StringIO()),
             ):
                 code = check_update.main(["--vs", "latest"])
         self.assertEqual(code, 1)
+        self.assertIn("updated=error", out.getvalue())
+        self.assertIn("missing=[]", out.getvalue())
 
     def test_non_ci_treated_as_first_release(self):
         code, text = self._run_main(repo="")
@@ -316,6 +319,7 @@ class MainStateTest(unittest.TestCase):
         code, text = self._run_main(fetch_side_effect=RuntimeError("rate limited"))
         self.assertEqual(code, 1)
         self.assertEqual(self._output(text, "updated"), "error")
+        self.assertEqual(self._output(text, "missing"), "[]")
         self.assertEqual(self._output(text, "msvc_full"), self.MSVC)
 
     def test_unexpected_fetch_error_marks_error(self):
@@ -323,6 +327,7 @@ class MainStateTest(unittest.TestCase):
         code, text = self._run_main(fetch_side_effect=ValueError("boom"))
         self.assertEqual(code, 1)
         self.assertEqual(self._output(text, "updated"), "error")
+        self.assertEqual(self._output(text, "missing"), "[]")
         self.assertEqual(self._output(text, "msvc_full"), self.MSVC)
 
     def test_catalog_unexpected_error_marks_error(self):
@@ -341,6 +346,7 @@ class MainStateTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("Traceback", err.getvalue())
         self.assertIn("updated=error", out.read_text(encoding="utf-8"))
+        self.assertIn("missing=[]", out.read_text(encoding="utf-8"))
 
     def test_published_newer_skips_build(self):
         """清单版本比已发布旧（清单回退）→ 不构建。"""

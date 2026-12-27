@@ -3,7 +3,7 @@
 本目录是 PortableMSVC 的单元测试与冒烟测试集合。目标是：**不依赖网络、不依赖 GUI 环境也能跑核心逻辑**，并在有 PySide6 时额外验证界面与后台线程。
 
 - 测试框架：Python 标准库 `unittest` + `unittest.mock`（未引入 pytest）
-- 当前规模：302 个用例（25 个 UI / worker 冒烟：16 个 UI + 9 个 worker，在无 PySide6 或 CI 显式跳过；Linux 上另有 1 个仅 Windows 的 msiexec 用例跳过）
+- 当前规模：304 个用例（25 个 UI / worker 冒烟：16 个 UI + 9 个 worker，在无 PySide6 或 CI 显式跳过；Linux 上另有 1 个仅 Windows 的 msiexec 用例跳过）
 - 覆盖率门禁（coverage.py 行覆盖）：`app/core` 与 `app/utils` 100%，由 CI 强制
 - 入口说明见 [__init__.py](__init__.py)：把项目根加入 `sys.path`，因此 core 层可直接 `from app.core...`
 
@@ -34,7 +34,7 @@
 | [test_logger.py](test_logger.py) | `app.utils.logger` | 日志落盘与轮转、写失败提示、打包态判定（`is_compiled` / `exe_dir`） |
 | [test_packager.py](test_packager.py) | `app.core.packager` | 7z/tar/PowerShell 三种后端、进度解析、超时/取消/启动失败、kill 兜底 |
 | [test_pipeline.py](test_pipeline.py) | `app.core.pipeline` 私有步骤 | 旧目录备份（保留 2 份）、SDK cab 下载、关键包缺失、DIA SDK、瘦身保留 CMake、redist、环境脚本渲染 |
-| [test_pipeline_run.py](test_pipeline_run.py) | `Pipeline.run()` 编排 | 成功链路、许可未接受、配置非法早退、下载/打包取消、异常兜底、`pack=False` |
+| [test_pipeline_run.py](test_pipeline_run.py) | `Pipeline.run()` 编排 | 成功链路、许可未接受、配置非法早退、下载/打包取消、异常兜底、`pack=False`、清单组件版本回退 |
 | [test_readme.py](test_readme.py) | `app.core.readme` | README 下载表格生成/去重/保留行数、中英文表头保持、旧格式行丢弃 |
 | [test_check_update.py](test_check_update.py) | `scripts/check_update.py` | tag 解析、缺失组合判断、`emit`、`fetch_releases`、`main()` 三态与异常分支 |
 | [test_ui_smoke.py](test_ui_smoke.py) | `app.ui.main_window` / `app.main` | 窗口默认值、配置收集、运行态切换、进度分段、结果面板、资源与样式加载 |
@@ -112,13 +112,13 @@ uv run coverage report --rcfile=../pyproject.toml -m
 - 运行结束后会在 Actions 的 Summary 页输出逐项结果表（ruff / 格式 / mypy /
   单元测试 / 覆盖率）；失败项附带日志尾部，无需逐层展开日志即可判断问题。
 - 覆盖率门禁：`app/core` 与 `app/utils` 要求 100% 行覆盖（配置见根 `pyproject.toml`）。
-- 发布前建议用仓库根的 `.venv` 跑全量 302 个用例（含 25 个 UI / worker 冒烟）。
+- 发布前建议用仓库根的 `.venv` 跑全量 304 个用例（含 25 个 UI / worker 冒烟）。
 
 ## 常见问题
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| `Ran 302 tests ... OK (skipped=25)`（Windows）/ `skipped=26`（Linux CI） | 当前 Python 没有 PySide6，25 个 GUI 冒烟用例按设计跳过；Linux 上还会跳过 1 个仅 Windows 的 msiexec 用例（`test_extractor.py`）；换仓库根的 `.venv` 解释器即可全跑 |
+| `Ran 304 tests ... OK (skipped=25)`（Windows）/ `skipped=26`（Linux CI） | 当前 Python 没有 PySide6，25 个 GUI 冒烟用例按设计跳过；Linux 上还会跳过 1 个仅 Windows 的 msiexec 用例（`test_extractor.py`）；换仓库根的 `.venv` 解释器即可全跑 |
 | `ModuleNotFoundError: PySide6` | 用仓库根的 `.venv` 运行，或在仓库根执行 `uv sync` 安装依赖 |
 | Windows 上 `test_ui_smoke` 创建窗口失败 | 确认未被外部修改 `QT_QPA_PLATFORM`；模块会自动设为 `offscreen` |
 | 测试间偶发 “QThread destroyed while running” | 不要对 `PipelineWorker` 调用 `start()`；冒烟测试直接调用 `run()` |

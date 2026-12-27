@@ -76,6 +76,7 @@ class PipelineResult:
     output_dir: Path = Path(".")
     msvc_dir: Path | None = None  # 生成的工具链目录
     msvc_version: str = ""
+    manifest_version: str = ""  # 清单组件版本（如 14.52.37032，可能与包内工具链版本不同）
     sdk_version: str = ""
     archive: Path | None = None  # 打包产物（未打包时为 None）
     setup_bats: list[Path] = field(default_factory=list)

@@ -45,7 +45,7 @@ def _run(
     timeout: int = 7200,
     on_progress: Optional[ProgressCallback] = None,
 ) -> bool:
-    """运行子进程并等待结束；取消/超时均终止子进程并返回 False。
+    """运行子进程并等待结束；取消时终止子进程并抛 CancelledError，超时终止并返回 False。
 
     输出写入临时文件（避免管道缓冲死锁），失败时把尾部输出透传给 log 便于诊断。
     on_progress(0-100)：可选，从 stdout 实时解析进度百分比（目前仅 7z -bsp1

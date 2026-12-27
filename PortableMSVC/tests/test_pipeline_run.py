@@ -54,6 +54,7 @@ class RunFlowTest(unittest.TestCase):
             "14.42",
             "microsoft.vc.14.42.tools.hostx64.targetx64.base",
         )
+        self.catalog.package.return_value = {"version": "14.42.34433.0"}
         self.catalog.resolve_sdk.return_value = (
             "microsoft.visualstudio.component.windows11sdk.26100"
         )
@@ -83,6 +84,7 @@ class RunFlowTest(unittest.TestCase):
 
         self.assertTrue(result.ok, result.error)
         self.assertEqual(result.msvc_version, "14.42")
+        self.assertEqual(result.manifest_version, "14.42.34433")
         self.assertEqual(result.sdk_version, "10.0.26100.0")
         self.assertEqual(result.archive, archive)
         self.assertEqual(result.setup_bats, [p.msvc_dir / "setup_x64.bat"])
@@ -159,6 +161,22 @@ class RunFlowTest(unittest.TestCase):
         self.assertTrue(result.ok, result.error)
         self.assertIsNone(result.archive)
         m_pack.assert_not_called()
+
+    def test_manifest_version_falls_back_when_package_missing(self):
+        """清单包缺失时，清单组件版本回退到 resolve_msvc 返回的显示版本。"""
+        cfg = PipelineConfig(output_dir=self.tmp, targets=["x64"], pack=False)
+        self.catalog.package.return_value = None
+        result = _StubPipeline(cfg).run()
+        self.assertTrue(result.ok, result.error)
+        self.assertEqual(result.manifest_version, "14.42")
+
+    def test_manifest_version_falls_back_when_version_not_numeric(self):
+        """包 version 字段无数字段时同样回退到显示版本，不产出空标记。"""
+        cfg = PipelineConfig(output_dir=self.tmp, targets=["x64"], pack=False)
+        self.catalog.package.return_value = {"version": "unknown"}
+        result = _StubPipeline(cfg).run()
+        self.assertTrue(result.ok, result.error)
+        self.assertEqual(result.manifest_version, "14.42")
 
     def test_cancel_during_pack_returns_cancelled(self):
         p = _StubPipeline(self.cfg)

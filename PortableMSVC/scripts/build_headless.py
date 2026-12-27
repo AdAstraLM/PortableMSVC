@@ -23,6 +23,7 @@ CI 集成：
   成功后将以下字段写入 $GITHUB_OUTPUT（非 CI 环境打印到 stdout）：
   - host：实际主机架构（Release 说明用）；
   - msvc_full：完整工具链版本（Release tag / README 版本号 / 兜底解析用）；
+  - manifest_full：清单组件版本（Release 备注的 msvc-manifest 标记用，可能不同于 msvc_full）；
   - sdk_version：Windows SDK 完整版本（Release 说明与兜底解析用）；
   - archive / msvc_version：归档绝对路径与显示版本号，供调试与兼容保留（当前 workflow
     通过扫描输出目录定位归档，未直接引用这两个字段）。
@@ -161,6 +162,8 @@ def main() -> int:
     emit("host", cfg.host)
     # 完整工具链版本（如 14.52.37025）：workflow 用它作为 Release tag / README 的版本号
     emit("msvc_full", msvc_full)
+    # 清单组件版本（如 14.52.37032）：Release 备注的 msvc-manifest 标记用，供 check_update 判定
+    emit("manifest_full", result.manifest_version)
     emit("msvc_version", result.msvc_version)
     emit("sdk_version", result.sdk_version)
     return 0

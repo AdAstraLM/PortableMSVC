@@ -129,7 +129,7 @@ class ExtractMsiCancelTest(unittest.TestCase):
         self.assertTrue(any("已解包" in line for line in logs), logs)
 
     def test_run_process_timeout_terminates(self):
-        """P1-4：_run_process 超时必须终止子进程并返回，不无限挂起。"""
+        """P1-4：_run_process 超时必须终止子进程并返回非零退出码，不无限挂起。"""
         fake_proc = mock.Mock()
         fake_proc.poll.return_value = None
         fake_proc.returncode = None  # 被终止后无退出码
@@ -137,7 +137,7 @@ class ExtractMsiCancelTest(unittest.TestCase):
 
         with mock.patch("app.core.extractor.subprocess.Popen", return_value=fake_proc):
             rc, _out = _run_process(["sleep", "999"], log=logs.append, timeout=1)
-        self.assertEqual(rc, 0)  # returncode 为 None 时按 0 处理
+        self.assertEqual(rc, -1)  # 超时统一返回非零，避免调用方误判成功
         fake_proc.terminate.assert_called_once()
         self.assertTrue(any("超时" in line for line in logs), logs)
 
