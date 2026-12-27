@@ -59,7 +59,7 @@ pruned automatically; rows are left blank when fewer versions exist):
 <!-- releases-table:x64_x86:start -->
 **x64 + x86**
 
-| VC | Windows SDK | Visual Studio | Targets | Size | Built | Download |
+| VC | Windows SDK | Visual Studio | Targets | Size | Published | Download |
 |---|---|---|---|---|---|---|
 | v14.52.37025 | v10.0.28000 | Visual Studio 2026 | x64 + x86 | 209 MB | 2026/12/12 | [.7z](../../releases/tag/msvc-14.52.37025-x64_x86) |
 |  |  |  |  |  |  |  |
@@ -69,7 +69,7 @@ pruned automatically; rows are left blank when fewer versions exist):
 <!-- releases-table:x64_arm64:start -->
 **x64 + arm64**
 
-| VC | Windows SDK | Visual Studio | Targets | Size | Built | Download |
+| VC | Windows SDK | Visual Studio | Targets | Size | Published | Download |
 |---|---|---|---|---|---|---|
 | v14.52.37025 | v10.0.28000 | Visual Studio 2026 | x64 + arm64 | 209 MB | 2026/12/12 | [.7z](../../releases/tag/msvc-14.52.37025-x64_arm64) |
 |  |  |  |  |  |  |  |
@@ -83,6 +83,7 @@ releases are pruned automatically).
 - **Architecture column**: it lists the **target** architectures you can compile for, unrelated to
   the machine running the toolchain. Published archives always ship an x64-host compiler, so a
   64-bit Windows is required.
+- **Size column**: rounded from bytes using 1024-based units (MiB); the table shows `MB` for brevity.
 - **ARM64 devices (Windows on ARM)**: x64 emulation is built in, so any package containing x64 runs
   as-is (the first `cl.exe` call is slightly slower). For **native ARM64 output**, download the
   x64 + arm64 package; alternatively build an ARM64-host toolchain yourself in the GUI — the manifest
@@ -93,7 +94,8 @@ releases are pruned automatically).
 
 ## What's inside
 
-After extraction you get a ready-to-use toolchain that mirrors the Visual Studio install layout:
+After extraction you get a toolchain that mirrors the Visual Studio install layout; run
+`setup_<arch>.bat` to make it ready to use:
 
 - **MSVC toolset**: `cl.exe` / `link.exe` / `lib.exe` / `nmake.exe` / `ml.exe`, plus CRT headers
   and libraries, ASan and PGO support
@@ -131,6 +133,8 @@ D:\PortableMSVC\setup_x64.bat
 cl /EHsc hello.cpp && hello.exe
 cmake -G Ninja -B build && cmake --build build
 ```
+
+> The example assumes a `hello.cpp` file exists in the current directory.
 
 ## Features
 
@@ -324,13 +328,12 @@ First-time setup: push the repository to GitHub, then trigger the workflow once 
 page.
 
 > GitHub pauses scheduled workflows after 60 days without commits; trigger the workflow manually
-> when that happens. The download tables at the top of both READMEs are synced by CI after each
-> release (3 rows per table, 6 in total) — no manual maintenance needed.
+> when that happens. The download tables in the Download and install section of both READMEs are
+> synced by CI after each release (3 rows per table, 6 in total) — no manual maintenance needed.
 
 ## License and notes
 
 - **Changelog**: app / UI changes are recorded in [CHANGELOG.md](CHANGELOG.md); toolchain packages are published in [Releases](../../releases)
-
 - **License terms**: accept the Visual Studio license before use (pre-checked in the GUI; you can uncheck it)
 - **Source and verification**: manifests and payloads come from Microsoft's official aka.ms channels
   over https, and every payload is verified with SHA256

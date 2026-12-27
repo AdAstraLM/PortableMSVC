@@ -35,7 +35,7 @@ def main() -> int:
     ap.add_argument("--tag", required=True, help="Release tag，如 msvc-14.51.36231-x64_x86")
     ap.add_argument("--sdk", required=True, help="Windows SDK build 号，如 28000")
     ap.add_argument("--size", required=True, type=int, help="归档字节数")
-    ap.add_argument("--date", required=True, help="打包日期，如 2026/12/10")
+    ap.add_argument("--date", required=True, help="发布日期（Release 创建日期），如 2026/12/10")
     ap.add_argument("--vs", default="", help="VS 通道（latest/2026/2022），仅用于兜底推断")
     ap.add_argument(
         "--targets",

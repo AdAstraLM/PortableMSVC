@@ -56,7 +56,7 @@
 <!-- releases-table:x64_x86:start -->
 **x64 + x86**
 
-| VC | Windows SDK | Visual Studio | 架构 | 体积 | 打包日期 | 下载 |
+| VC | Windows SDK | Visual Studio | 架构 | 体积 | 发布日期 | 下载 |
 |---|---|---|---|---|---|---|
 | v14.52.37025 | v10.0.28000 | Visual Studio 2026 | x64 + x86 | 209 MB | 2026/12/12 | [.7z](../../releases/tag/msvc-14.52.37025-x64_x86) |
 |  |  |  |  |  |  |  |
@@ -66,7 +66,7 @@
 <!-- releases-table:x64_arm64:start -->
 **x64 + arm64**
 
-| VC | Windows SDK | Visual Studio | 架构 | 体积 | 打包日期 | 下载 |
+| VC | Windows SDK | Visual Studio | 架构 | 体积 | 发布日期 | 下载 |
 |---|---|---|---|---|---|---|
 | v14.52.37025 | v10.0.28000 | Visual Studio 2026 | x64 + arm64 | 209 MB | 2026/12/12 | [.7z](../../releases/tag/msvc-14.52.37025-x64_arm64) |
 |  |  |  |  |  |  |  |
@@ -75,6 +75,7 @@
 
 - **架构列含义**：「架构」列是包内可编译的**目标**架构，与运行它的机器无关。发布包内统一为
   x64 主机的编译器，因此需要 64 位 Windows；当前保留的版本见 [Releases](../../releases)（更早版本会自动清理）。
+- **体积列**：按 1024 进制（MiB）换算后取整，表中仍以 `MB` 标示。
 - **ARM64 设备（Windows on ARM）**：系统自带 x64 模拟，任一含 x64 的包都能直接运行（首次调用
   `cl.exe` 会因模拟略慢）。需要编译**原生 ARM64** 程序时请下载 x64 + arm64 包；也可用本工具把
   「主机架构」选为 `arm64` 自建原生 ARM64 工具链；当前清单同样提供 arm64 主机的 x64 / x86 目标包，
@@ -83,7 +84,7 @@
 
 ## 压缩包里有什么
 
-解压后即是一套可直接使用的工具链（目录结构与 Visual Studio 安装目录一致）：
+解压后得到一套工具链，运行 `setup_<arch>.bat` 即可使用（目录结构与 Visual Studio 安装目录一致）：
 
 - **MSVC 编译器工具集**：`cl.exe` / `link.exe` / `lib.exe` / `nmake.exe` / `ml.exe` 等，
   附 CRT 头与库、ASan 与 PGO 支持
@@ -113,6 +114,8 @@ D:\PortableMSVC\setup_x64.bat
 cl /EHsc hello.cpp && hello.exe
 cmake -G Ninja -B build && cmake --build build
 ```
+
+> 示例假设当前目录已有 `hello.cpp`。
 
 ## 功能
 
@@ -240,7 +243,7 @@ uv run python build_nuitka.py     # 完整打包；--clean 清理缓存后重打
 
 - **调度**：`.github/workflows/release.yml`，每月 1 日 02:00 UTC 触发（也可手动触发）
 - **检测**：`PortableMSVC/scripts/check_update.py` 解析清单取最新 MSVC 版本，并对比该版本的
-  两个标准组合是否都已发布，算出缺失组合后交给构建矩阵，不消耗多余的 Windows runner
+  两个标准组合是否都已发布，算出缺失组合后交给构建矩阵，无更新时不占用 Windows runner
 - **重试与补建**：某个组合失败后，下次定时触发会自动只补建缺失的那个组合；构建时若同名
   Release 已存在且附件校验通过（名称 / 数量 / 上传状态 / 体积下限）则直接跳过，上传后还会
   拿本地文件体积与 SHA256 自检，重复触发 / 重跑失败任务都不会报错
@@ -249,7 +252,7 @@ uv run python build_nuitka.py     # 完整打包；--clean 清理缓存后重打
   matrix 并行构建（各自独立输出目录），归档命名为
   `PortableMSVC-<版本>-<架构组合>.7z`（无 7-Zip 时回退 `.zip`；如 `PortableMSVC-14.51.36231-x64_arm64.7z`）
 - **发布前自检**：打包前用产物真实编译 hello.cpp、跑 CMake+Ninja（选择 x64/x86 目标时）并调用
-  signtool / nmake，任一检查失败即中止发布，避免把"目录齐全但不可用"的包装发出去
+  signtool / nmake，任一检查失败即中止发布，避免把“目录齐全但不可用”的包装发出去
 - **质量门禁**：push / PR 与发版前统一运行 `test.yml`（ruff lint / 格式检查 / mypy / 非 GUI 测试 / 覆盖率），
   未通过时构建 job 不会启动；GUI / worker 冒烟用例在本地 `.venv` 跑
 - **发布**：每个架构组合发布一个独立 Release（只含归档，SHA-256 摘要由 GitHub 在附件旁直接展示），
@@ -278,12 +281,11 @@ Release 创建时间倒序取前 6 个，手动构建非标准组合产生的 Re
 首次部署：将仓库推送到 GitHub 后，在 Actions 页面手动触发一次。
 
 > 注意：GitHub 对 60 天无提交的仓库会暂停 schedule 触发，届时手动触发一次即可。
-> 顶部「下载」表格由 CI 在发版后自动同步（每张表保留最近 3 行，共 6 行），无需手工维护。
+> 「下载与安装」章节的表格由 CI 在发版后自动同步（每张表保留最近 3 行，共 6 行），无需手工维护。
 
 ## 许可与注意事项
 
 - **版本变更**：应用 / 界面变更见 [CHANGELOG.md](CHANGELOG.md)，工具链构建包见 [Releases](../../releases)
-
 - **许可协议**：使用前需接受 Visual Studio 许可协议（界面内默认已勾选，可取消）
 - **来源与校验**：清单与组件来自微软官方 aka.ms 渠道并经 https 获取，所有组件包逐个 SHA256 校验
 - **许可类型**：本仓库代码以 [MIT](LICENSE) 协议开源

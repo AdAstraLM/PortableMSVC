@@ -24,9 +24,9 @@ from app.core.readme import (
     vs_display_name,
 )
 
-HEADER_ZH = "| VC | Windows SDK | Visual Studio | 架构 | 体积 | 打包日期 | 下载 |"
+HEADER_ZH = "| VC | Windows SDK | Visual Studio | 架构 | 体积 | 发布日期 | 下载 |"
 DIVIDER_ZH = "|---|---|---|---|---|---|---|"
-HEADER_EN = "| VC | Windows SDK | Visual Studio | Targets | Size | Built | Download |"
+HEADER_EN = "| VC | Windows SDK | Visual Studio | Targets | Size | Published | Download |"
 
 SAMPLE = f"""# 便携版 MSVC 工具链
 

@@ -1,4 +1,4 @@
-"""README 顶部「下载」表格的生成与更新（供 CI 在发版后自动同步）。
+"""README「下载与安装」章节表格的生成与更新（供 CI 在发版后自动同步）。
 
 按目标架构拆成两张表（x64 + x86 / x64 + arm64），每张表只保留最近 keep 个版本；
 版本不足时对应行留空，绝不用别的版本或架构填充。表格用 HTML 注释标记定位，
@@ -24,7 +24,7 @@ from .common import version_key
 TABLE_COMBOS = ("x64,x86", "x64,arm64")
 DEFAULT_KEEP = 3  # 每张表保留的版本数
 DEFAULT_TARGETS = "x64,x86"
-TABLE_HEADER = "| VC | Windows SDK | Visual Studio | 架构 | 体积 | 打包日期 | 下载 |"
+TABLE_HEADER = "| VC | Windows SDK | Visual Studio | 架构 | 体积 | 发布日期 | 下载 |"
 TABLE_DIVIDER = "|---|---|---|---|---|---|---|"
 
 _TAG_RE = re.compile(r"/releases/tag/([^)\s]+)")
@@ -51,7 +51,7 @@ class ReadmeTableError(Exception):
 
 
 def format_size(num_bytes: int) -> str:
-    """字节数 → 表格中的体积（MiB，取整）。"""
+    """字节数 → 表格中的体积（按 1024 进制换算为 MiB 后取整，表格中显示为 MB）。"""
     return f"{max(int(num_bytes), 0) / (1024 * 1024):.0f} MB"
 
 
