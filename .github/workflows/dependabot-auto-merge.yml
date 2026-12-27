@@ -1,0 +1,102 @@
+# Dependabot 自动合并：test.yml 检查通过后，自动 squash 合并 Dependabot PR 并删除其源分支。
+#
+# 设计取舍：
+#   - 用 workflow_run 而非 pull_request 触发：Dependabot PR 触发的 workflow 只拿到只读
+#     GITHUB_TOKEN，无法合并；workflow_run 在默认分支上下文运行，具备仓库写权限。
+#   - 只处理 dependabot[bot] 发起、源分支在本仓库、目标为 main 且全部检查通过的 PR；
+#     人工 PR 仍由人工合并。
+#   - 合并时指定 --delete-branch，PR 合并后自动删除 dependabot/* 源分支。
+#   - workflow_dispatch 用于手动扫描当前打开中的 Dependabot PR（同样要求 CI 已通过）。
+name: Dependabot 自动合并
+
+on:
+  workflow_run:
+    workflows: ["测试与静态检查"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# 串行执行，避免多个 PR 同时合并造成 base 分支竞争
+concurrency:
+  group: dependabot-auto-merge
+  cancel-in-progress: false
+
+jobs:
+  auto-merge:
+    name: 合并已通过 CI 的 Dependabot PR
+    # workflow_run 仅在 PR 触发的成功运行上执行；手动触发时扫描全部打开中的 PR
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 合并 Dependabot PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -uo pipefail
+          FAILED=0
+
+          # 校验 PR 是否满足全部安全条件
+          eligible() {
+            local num="$1" meta author cross base state
+            meta=$(gh pr view "$num" --repo "$REPO" --json author,isCrossRepository,baseRefName,state \
+              --jq '[.author.login, .isCrossRepository, .baseRefName, .state] | @tsv')
+            IFS=$'\t' read -r author cross base state <<< "$meta"
+            if [ "$author" != "dependabot[bot]" ] || [ "$cross" != "false" ] \
+              || [ "$base" != "main" ] || [ "$state" != "OPEN" ]; then
+              echo "跳过 PR #$num：author=$author cross=$cross base=$base state=$state"
+              return 1
+            fi
+            return 0
+          }
+
+          # 校验 PR 当前提交的 CI 是否全部通过（至少存在一个检查）
+          checks_pass() {
+            local num="$1" result
+            result=$(gh pr checks "$num" --repo "$REPO" --json name,bucket \
+              --jq 'if length > 0 and all(.[]; .bucket == "pass") then "ok" else "no" end' 2>/dev/null || echo "no")
+            [ "$result" = "ok" ]
+          }
+
+          merge_one() {
+            local num="$1"
+            if ! eligible "$num"; then return 0; fi
+            if ! checks_pass "$num"; then
+              echo "跳过 PR #$num：CI 尚未全部通过"
+              return 0
+            fi
+            echo "合并 PR #$num"
+            if ! gh pr merge "$num" --repo "$REPO" --squash --delete-branch; then
+              echo "合并 PR #$num 失败" >&2
+              FAILED=1
+            fi
+          }
+
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            # 手动扫描：处理所有已通过 CI 的打开中 Dependabot PR
+            for num in $(gh pr list --repo "$REPO" --state open --limit 100 --json number,author \
+              --jq '.[] | select(.author.login == "dependabot[bot]") | .number'); do
+              merge_one "$num"
+            done
+          else
+            # 自动触发：只处理本次 workflow_run 对应的 PR，且 PR 当前提交须等于通过 CI 的提交
+            num=$(gh pr list --repo "$REPO" --head "$HEAD_BRANCH" --state open --json number,headRefOid \
+              --jq '.[0] | select(.headRefOid == "'"$HEAD_SHA"'") | .number')
+            if [ -z "$num" ]; then
+              echo "未找到与 $HEAD_BRANCH@$HEAD_SHA 匹配的打开中 PR，跳过"
+              exit 0
+            fi
+            merge_one "$num"
+          fi
+
+          [ "$FAILED" -eq 0 ]
