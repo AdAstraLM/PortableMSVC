@@ -9,7 +9,8 @@
 #      按架构组合 matrix 并行构建（自动触发固定 x64,x86 与 x64,arm64）：
 #      无头运行流水线（下载 MSVC+SDK → 解包瘦身 → 生成环境脚本），
 #      随后用产物做可用性自检（编译 hello.cpp / CMake+Ninja / signtool / nmake），
-#      通过后才打包；归档命名为 PortableMSVC-<完整版本>-<架构组合>.7z，每个组合各自创建一个 Release；
+#      通过后才打包；归档命名为 PortableMSVC-<完整版本>-<架构组合>.7z（无 7-Zip 时回退 .zip），
+#      每个组合各自创建一个 Release；
 #   3. 无更新时 build job 根本不启动（不消耗 Windows runner 配额）；
 #      手动触发（workflow_dispatch）则忽略更新判断，强制构建单个所选组合。
 #   4. 收尾 job（publish，ubuntu，串行）在全部构建结束后统一：
@@ -394,7 +395,9 @@ jobs:
             fi
             size=$(python -c "import json;print(json.load(open('/tmp/release.json'))['assets'][0]['size'])")
             date=$(python -c "import json;print(json.load(open('/tmp/release.json'))['createdAt'][:10].replace('-','/'))")
-            rows+=("${tag}|${row_sdk}|${size}|${date}|${combo}")
+            asset=$(python -c "import json;print(json.load(open('/tmp/release.json'))['assets'][0]['name'])")
+            ext="${asset##*.}"
+            rows+=("${tag}|${row_sdk}|${size}|${date}|${combo}|${ext}")
             tags+=("$tag")
           done
 
@@ -413,7 +416,7 @@ jobs:
 
           apply_rows() {
             for row in "${rows[@]}"; do
-              IFS='|' read -r t sd sz dt cb <<< "$row"
+              IFS='|' read -r t sd sz dt cb ex <<< "$row"
               for readme in README.md README.en.md; do
                 python PortableMSVC/scripts/update_readme_releases.py \
                   --readme "$readme" \
@@ -423,6 +426,7 @@ jobs:
                   --date "$dt" \
                   --vs "$vs_channel" \
                   --targets "$cb" \
+                  --ext "$ex" \
                   --known-tags "$known" \
                   --badge badges/release.json
               done
@@ -442,13 +446,14 @@ jobs:
               exit 0
             fi
             git commit -m "docs: 同步 README 下载表格（${tags[*]}）"
-            # 生成期间若他人又提交，pull --rebase 仍可能冲突：此时回滚整轮重来
-            if git pull --rebase --autostash && git push; then
-              echo "README 表格已更新并推送"
+            # 显式推送到 main：手动触发时 checkout 的可能不是 main 分支，
+            # 直接 git push / git pull 会推到触发分支而非默认分支。
+            # 推送冲突（期间有人提交 main）时回滚整轮重来，下一轮重新对齐 origin/main。
+            if git push origin HEAD:main; then
+              echo "README 表格已更新并推送到 main"
               exit 0
             fi
             echo "第 $attempt 次同步失败（并发提交冲突），回滚后重试"
-            git rebase --abort 2>/dev/null || true
           done
           echo "::error::README 同步连续失败，Release 不受影响，请手动重试"
           echo "README 同步失败，Release 已发布但下载表格未更新" >> "$GITHUB_STEP_SUMMARY"

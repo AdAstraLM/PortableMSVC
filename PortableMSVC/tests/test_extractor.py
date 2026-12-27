@@ -280,6 +280,22 @@ class ZipSlipTest(unittest.TestCase):
             self.assertEqual((dest / "ok.txt").read_text(), "ok", "正常条目仍应解包")
             self.assertIn("越界", err.getvalue())
 
+    def test_parent_escape_directory_entry_skipped(self):
+        """目录条目（以 / 结尾）同样可能越界，必须跳过且不创建 dest 外目录。"""
+        with tempfile.TemporaryDirectory() as td:
+            zpath = Path(td) / "evil_dir.zip"
+            with zipfile.ZipFile(zpath, "w") as z:
+                z.writestr("Contents/../../escaped_dir/", b"")
+                z.writestr("Contents/dir/", b"")
+            dest = Path(td) / "a" / "out"
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                extract_zip_contents(zpath, dest)
+            self.assertFalse(
+                (Path(td) / "escaped_dir").exists(), "越界目录条目不得创建 dest 外目录"
+            )
+            self.assertTrue((dest / "dir").is_dir(), "正常目录条目仍应创建")
+            self.assertIn("越界", err.getvalue())
+
     def test_entries_outside_prefix_skipped(self):
         with tempfile.TemporaryDirectory() as td:
             zpath = Path(td) / "a.zip"

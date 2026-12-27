@@ -9,5 +9,5 @@ venv/
 .coverage.*
 htmlcov/
 
-# 便携配置（开发态 exe 目录 = 仓库根）
+# 便携配置（开发态默认输出目录为应用目录 PortableMSVC/，应用目录 .gitignore 亦有规则）
 PortableMSVC.ini

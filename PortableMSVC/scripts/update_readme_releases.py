@@ -42,6 +42,11 @@ def main() -> int:
         default=DEFAULT_TARGETS,
         help=f"目标架构组合，如 x64,x86（默认 {DEFAULT_TARGETS}）",
     )
+    ap.add_argument(
+        "--ext",
+        default="7z",
+        help="归档扩展名（7z / zip），用于下载列链接文字（默认 7z）",
+    )
     ap.add_argument("--keep", type=int, default=DEFAULT_KEEP)
     ap.add_argument(
         "--known-tags",
@@ -57,7 +62,9 @@ def main() -> int:
 
     path = Path(args.readme)
     text = path.read_text(encoding="utf-8")
-    row = build_row(args.tag, args.sdk, args.size, args.date, args.vs, args.targets)
+    row = build_row(
+        args.tag, args.sdk, args.size, args.date, args.vs, args.targets, archive_ext=args.ext
+    )
     known = {t.strip() for t in args.known_tags.split(",") if t.strip()} or None
     try:
         updated = update_download_table(

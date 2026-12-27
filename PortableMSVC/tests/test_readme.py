@@ -104,6 +104,21 @@ class BuildRowTest(unittest.TestCase):
             "| 2026/12/10 | [.7z](../../releases/tag/msvc-14.51.36231) |",
         )
 
+    def test_archive_extension_in_download_cell(self):
+        """无 7-Zip 回退 .zip 时，下载列链接文字应跟随实际归档扩展名。"""
+        row = build_row(
+            "msvc-14.51.36231-x64_x86", "28000", 152043520, "2026/12/10", archive_ext="zip"
+        )
+        self.assertIn("[.zip](../../releases/tag/msvc-14.51.36231-x64_x86)", row)
+        row2 = build_row(
+            "msvc-14.51.36231-x64_x86", "28000", 152043520, "2026/12/10", archive_ext=".zip"
+        )
+        self.assertEqual(row, row2)
+        row3 = build_row(
+            "msvc-14.51.36231-x64_x86", "28000", 152043520, "2026/12/10", archive_ext=" "
+        )
+        self.assertIn("[.7z]", row3)
+
     def test_row_column_count_matches_header(self):
         row = build_row("msvc-14.51.36231", "28000", 152043520, "2026/12/10")
         self.assertEqual(row.count("|"), HEADER_ZH.count("|"))

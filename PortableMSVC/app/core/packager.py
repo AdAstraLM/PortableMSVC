@@ -155,15 +155,18 @@ def pack_dir(
 ) -> Path:
     """压缩 src（目录本身，含同名根节点）到 archive_dir，返回归档路径。
 
+    src 与 archive_dir 可以是任意位置（不要求 src 位于 archive_dir 下）：
+    各后端统一以 src 的父目录为工作目录，归档路径使用绝对路径。
     level 仅对 7z 有效（1-9，默认 5：压缩率与耗时均衡；
     mx9 对已压缩 DLL/海量小文件收益有限但耗时数十分钟）。
     支持 is_cancelled 回调：取消时抛 CancelledError（由流水线统一处理）。
     on_progress(0-100)：7z 场景实时上报压缩进度（tar / PowerShell 无进度输出）。
     """
-    src = Path(src)
-    archive_dir = Path(archive_dir)
+    src = Path(src).resolve()
+    archive_dir = Path(archive_dir).resolve()
     archive_dir.mkdir(parents=True, exist_ok=True)
     name = src.name
+    work_dir = src.parent
 
     # 1) 7z 压缩（级别可配，默认均衡档）
     if shutil.which("7z"):
@@ -174,7 +177,7 @@ def pack_dir(
         if (
             _run(
                 ["7z", "a", f"-mx{level}", "-bsp1", str(archive), name],
-                archive_dir,
+                work_dir,
                 log=log,
                 is_cancelled=is_cancelled,
                 on_progress=on_progress,
@@ -197,7 +200,7 @@ def pack_dir(
         if (
             _run(
                 ["tar", "-a", "-c", "-f", str(archive), name],
-                archive_dir,
+                work_dir,
                 log=log,
                 is_cancelled=is_cancelled,
             )
@@ -223,7 +226,7 @@ def pack_dir(
         )
         cmd = ["powershell", "-NoProfile", "-Command", ps_script, str(name), str(archive)]
         if (
-            _run(cmd, archive_dir, log=log, is_cancelled=is_cancelled)
+            _run(cmd, work_dir, log=log, is_cancelled=is_cancelled)
             and archive.exists()
             and archive.stat().st_size > 0
         ):

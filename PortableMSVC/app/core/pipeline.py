@@ -433,10 +433,6 @@ class Pipeline:
             return result
 
         try:
-            self.output_dir.mkdir(parents=True, exist_ok=True)
-            self.downloads_dir.mkdir(parents=True, exist_ok=True)
-            self._prepare_output()  # 备份旧工具链目录，避免版本混合污染
-
             self._stage("解析 VS / Windows SDK 清单")
             self._progress(2)
             catalog = VSCatalog(self.cfg.vs, preview=self.cfg.preview)
@@ -450,6 +446,12 @@ class Pipeline:
             if not self.cfg.accept_license:
                 result.error = "未接受 Visual Studio 许可协议，已中止"
                 return result
+
+            # 清单解析与许可校验通过后才动输出目录：此前任何失败都不应搬走
+            # 用户已有的工具链目录（否则多次失败还可能把旧备份轮转清掉）。
+            self.output_dir.mkdir(parents=True, exist_ok=True)
+            self.downloads_dir.mkdir(parents=True, exist_ok=True)
+            self._prepare_output()  # 备份旧工具链目录，避免版本混合污染
 
             self._download_msvc(catalog, msvc_ver)
             self._download_sdk(catalog, sdk_pid)

@@ -98,8 +98,8 @@
 
 ## 快速开始
 
-1. 从 [Releases](../../releases) 下载最新压缩包（`.7z`），解压到任意目录（包内根目录为
-   `PortableMSVC`，例如解压到 `D:\` 后得到 `D:\PortableMSVC`）
+1. 从 [Releases](../../releases) 下载最新压缩包（通常为 `.7z`，无 7-Zip 时回退发布 `.zip`），
+   解压到任意目录（包内根目录为 `PortableMSVC`，例如解压到 `D:\` 后得到 `D:\PortableMSVC`）
 2. 打开 `cmd`，进入该目录执行 `setup_x64.bat` —— 当前窗口即可使用 `cl` / `link` / `cmake` / `ninja`
 3. 希望长期生效：执行 `setup_x64_install.bat`（写入当前用户环境变量，免管理员，重启 cmd / IDE 生效）
 4. 需要撤销：执行 `setup_x64_uninstall.bat`
@@ -114,9 +114,9 @@ cmake -G Ninja -B build && cmake --build build
 
 1. **可视化配置**：VS 通道（latest / 2026 / 2022）、主机 / 目标架构、MSVC 与 SDK 版本，
    支持从清单拉取可用版本并在启动前预校验，预览版开关，配置自动记忆
-2. **下载与校验**：全程 SHA256 校验、断点续传、失败自动重试；网络中断或失败后自动复用缓存续传，
-   执行成功后清理下载缓存释放空间
-3. **解包与瘦身**：解包 zip / MSI / CAB，自动整理目录并移除遥测 `vctip.exe`、无用组件
+2. **下载与校验**：全程 SHA256 校验；单次下载失败自动指数退避重试，并基于已下载部分断点续传；
+   任务中断或失败后，已完成的文件缓存保留并在重新执行时自动复用，执行成功后清理下载缓存释放空间
+3. **解包与瘦身**：解包 zip / MSI（及其引用的 CAB），自动整理目录并移除遥测 `vctip.exe`、无用组件
 4. **打包与分发**：7z → tar → PowerShell 三级回退，GUI 可选压缩级别（快速 / 均衡 / 高压缩）
 5. **环境自检**：平台 / msiexec / 7z / 磁盘空间 / 网络，问题在开跑前暴露
 6. **附带工具**：CMake + Ninja、`signtool`（签名）、vcpkg（依赖管理，可在界面关闭）
@@ -153,7 +153,7 @@ PortableMSVC/                     # 仓库根
     │   └── workers/            # QThread 后台任务
     ├── scripts/                # CI 脚本（check_update / build_headless / verify_toolchain /
     │                           #           update_readme_releases / ci_report）
-    ├── tests/                  # 回归测试（core 层仅标准库；UI 冒烟测试缺 PySide6 时跳过）
+    ├── tests/                  # 回归测试（core 层仅标准库；UI / worker 冒烟测试缺 PySide6 时跳过）
     ├── .gitignore              # 运行产物忽略规则（仅作用于应用目录）
     ├── portable_msvc.ico       # 应用图标（窗口 / exe / 打包）
     └── build_nuitka.py         # Nuitka 一键打包脚本
@@ -237,10 +237,10 @@ uv run python build_nuitka.py     # 完整打包；--clean 清理缓存后重打
 - **构建**：`PortableMSVC/scripts/build_headless.py` 无 GUI 运行核心流水线，两个架构组合
   matrix 并行构建（各自独立输出目录），归档命名为
   `PortableMSVC-<版本>-<架构组合>.7z`（无 7-Zip 时回退 `.zip`；如 `PortableMSVC-14.51.36231-x64_arm64.7z`）
-- **发布前自检**：打包前用产物真实编译 hello.cpp、跑 CMake+Ninja 并调用 signtool / nmake，
-  任一检查失败即中止发布，避免把"目录齐全但不可用"的包装发出去
+- **发布前自检**：打包前用产物真实编译 hello.cpp、跑 CMake+Ninja（选择 x64/x86 目标时）并调用
+  signtool / nmake，任一检查失败即中止发布，避免把"目录齐全但不可用"的包装发出去
 - **质量门禁**：push / PR 与发版前统一运行 `test.yml`（ruff lint / 格式检查 / mypy / 非 GUI 测试 / 覆盖率），
-  未通过时构建 job 不会启动；GUI 冒烟用例在本地 `.venv` 跑
+  未通过时构建 job 不会启动；GUI / worker 冒烟用例在本地 `.venv` 跑
 - **发布**：每个架构组合发布一个独立 Release（只含归档，SHA-256 摘要由 GitHub 在附件旁直接展示），
   tag 带架构后缀，互不覆盖
 - **回写与清理**：全部构建结束后由收尾 job 统一写入双语 README 表格，并清理超过 3 个版本的
@@ -248,7 +248,8 @@ uv run python build_nuitka.py     # 完整打包；--clean 清理缓存后重打
 
 Release tag 格式：`msvc-<MSVC完整版本>-<架构组合>`（如 `msvc-14.51.36231-x64_x86`、
 `msvc-14.51.36231-x64_arm64`）。发布成功后仅保留最近 **3 个版本 × 2 个组合 = 6** 个
-`msvc-*` Release，更旧的自动删除（连带 tag）。
+`msvc-*` Release，更旧的自动删除（连带 tag）；清理按 `msvc-*` Release 总数计算，手动构建
+非标准组合产生的 Release 同样计入这 6 个名额。
 
 手动触发（Actions → 每月 MSVC 便携版自动发布 → Run workflow）可指定：
 
@@ -262,7 +263,7 @@ Release tag 格式：`msvc-<MSVC完整版本>-<架构组合>`（如 `msvc-14.51.
 首次部署：将仓库推送到 GitHub 后，在 Actions 页面手动触发一次。
 
 > 注意：GitHub 对 60 天无提交的仓库会暂停 schedule 触发，届时手动触发一次即可。
-> 顶部「下载」表格由 CI 在发版后自动同步（保留最近 6 行），无需手工维护。
+> 顶部「下载」表格由 CI 在发版后自动同步（每张表保留最近 3 行，共 6 行），无需手工维护。
 
 ## 许可与注意事项
 

@@ -100,12 +100,29 @@ class RunFlowTest(unittest.TestCase):
     def test_license_not_accepted_aborts(self):
         cfg = PipelineConfig(output_dir=self.tmp, targets=["x64"], accept_license=False)
         p = _StubPipeline(cfg)
+        old = self.tmp / "PortableMSVC"
+        old.mkdir(parents=True)
+        (old / "keep.txt").write_text("old")
         with mock.patch("app.core.pipeline.pack_dir") as m_pack:
             result = p.run()
         self.assertFalse(result.ok)
         self.assertIn("许可", result.error)
         self.assertEqual(p.calls, [], "未接受许可时不得开始下载")
         m_pack.assert_not_called()
+        self.assertTrue((old / "keep.txt").exists(), "许可未接受时不得搬走旧工具链目录")
+        self.assertEqual(list(self.tmp.glob("PortableMSVC.bak-*")), [])
+
+    def test_catalog_failure_keeps_existing_toolchain(self):
+        """清单解析失败时旧工具链目录应原样保留，不产生备份或空目录。"""
+        old = self.tmp / "PortableMSVC"
+        old.mkdir(parents=True)
+        (old / "keep.txt").write_text("old")
+        self.catalog.resolve_msvc.side_effect = RuntimeError("清单解析失败")
+        result = _StubPipeline(self.cfg).run()
+        self.assertFalse(result.ok)
+        self.assertIn("清单解析失败", result.error)
+        self.assertTrue((old / "keep.txt").exists(), "清单失败时不得搬走旧工具链目录")
+        self.assertEqual(list(self.tmp.glob("PortableMSVC.bak-*")), [])
 
     def test_invalid_config_returns_early(self):
         cfg = PipelineConfig(output_dir=self.tmp, targets=[])

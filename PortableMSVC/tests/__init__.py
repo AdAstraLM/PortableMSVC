@@ -2,7 +2,8 @@
 
 运行方式（在项目根 PortableMSVC/ 下）：
     python -m unittest discover -s tests -q
-仅依赖标准库（unittest / unittest.mock），core 层无 GUI 依赖，无需 PySide6。
+核心测试仅依赖标准库（unittest / unittest.mock），core 层无 GUI 依赖；
+UI / worker 冒烟测试需要 PySide6，缺失时自动跳过。
 """
 
 import sys

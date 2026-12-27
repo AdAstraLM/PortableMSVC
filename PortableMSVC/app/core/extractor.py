@@ -60,13 +60,15 @@ def extract_zip_contents(
             if not name.startswith(prefix):
                 continue
             rel = name[len(prefix) :]
-            if rel.endswith("/"):
-                # 目录条目：仅确保目录存在，不写 0 字节空文件
-                (dest / rel).mkdir(parents=True, exist_ok=True)
-                continue
+            # 目录条目与文件条目都必须先做越界校验：目录条目同样可能通过
+            # "../" 在 dest 之外创建目录（Zip Slip）。
             out = (dest / rel).resolve()
             if not out.is_relative_to(dest):
                 print(f"!! 跳过越界压缩包条目: {name}", file=sys.stderr)
+                continue
+            if rel.endswith("/"):
+                # 目录条目：仅确保目录存在，不写 0 字节空文件
+                out.mkdir(parents=True, exist_ok=True)
                 continue
             out.parent.mkdir(parents=True, exist_ok=True)
             with z.open(name) as src, open(out, "wb") as f:

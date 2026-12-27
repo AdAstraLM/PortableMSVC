@@ -3,7 +3,7 @@
 本目录是 PortableMSVC 的单元测试与冒烟测试集合。目标是：**不依赖网络、不依赖 GUI 环境也能跑核心逻辑**，并在有 PySide6 时额外验证界面与后台线程。
 
 - 测试框架：Python 标准库 `unittest` + `unittest.mock`（未引入 pytest）
-- 当前规模：298 个用例（25 个 UI / worker 冒烟：16 个 UI + 9 个 worker，在无 PySide6 或 CI 显式跳过）
+- 当前规模：302 个用例（25 个 UI / worker 冒烟：16 个 UI + 9 个 worker，在无 PySide6 或 CI 显式跳过）
 - 覆盖率门禁（coverage.py 行覆盖）：`app/core` 与 `app/utils` 100%，由 CI 强制
 - 入口说明见 [__init__.py](__init__.py)：把项目根加入 `sys.path`，因此 core 层可直接 `from app.core...`
 
@@ -109,13 +109,13 @@ uv run coverage report --rcfile=../pyproject.toml -m
 - 运行结束后会在 Actions 的 Summary 页输出逐项结果表（ruff / 格式 / mypy /
   单元测试 / 覆盖率）；失败项附带日志尾部，无需逐层展开日志即可判断问题。
 - 覆盖率门禁：`app/core` 与 `app/utils` 要求 100% 行覆盖（配置见根 `pyproject.toml`）。
-- 发布前建议用仓库根的 `.venv` 跑全量 298 个用例（含 25 个 UI / worker 冒烟）。
+- 发布前建议用仓库根的 `.venv` 跑全量 302 个用例（含 25 个 UI / worker 冒烟）。
 
 ## 常见问题
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| `Ran 298 tests ... OK (skipped=25)` | 当前 Python 没有 PySide6，GUI 用例按设计跳过；换仓库根的 `.venv` 解释器即可全跑 |
+| `Ran 302 tests ... OK (skipped=25)` | 当前 Python 没有 PySide6，GUI 用例按设计跳过；换仓库根的 `.venv` 解释器即可全跑 |
 | `ModuleNotFoundError: PySide6` | 用仓库根的 `.venv` 运行，或在仓库根执行 `uv sync` 安装依赖 |
 | Windows 上 `test_ui_smoke` 创建窗口失败 | 确认未被外部修改 `QT_QPA_PLATFORM`；模块会自动设为 `offscreen` |
 | 测试间偶发 “QThread destroyed while running” | 不要对 `PipelineWorker` 调用 `start()`；冒烟测试直接调用 `run()` |

@@ -111,8 +111,9 @@ ATL/MFC-dependent scenarios.
 
 ## Quick start
 
-1. Download the latest archive (`.7z`) from [Releases](../../releases) and extract it anywhere
-   (the archive root folder is `PortableMSVC`, e.g. extracting to `D:\` gives `D:\PortableMSVC`)
+1. Download the latest archive (usually `.7z`; falls back to `.zip` when 7-Zip is unavailable)
+   from [Releases](../../releases) and extract it anywhere (the archive root folder is
+   `PortableMSVC`, e.g. extracting to `D:\` gives `D:\PortableMSVC`)
 2. Open `cmd`, `cd` into that folder and run `setup_x64.bat` — `cl` / `link` / `cmake` / `ninja`
    are available in that window immediately
 3. To make it permanent, run `setup_x64_install.bat` (writes the current user's environment
@@ -130,10 +131,11 @@ cmake -G Ninja -B build && cmake --build build
 1. **Visual configuration**: VS channel (latest / 2026 / 2022), host and target architectures,
    MSVC and SDK versions; fetch the available versions from the manifest and validate them before
    starting, plus a preview toggle and remembered settings
-2. **Download and verification**: SHA256 for every payload, resumable transfers, automatic retries;
-   the cache is reused after a network interruption or failure and cleaned up after a successful run
-3. **Unpack and trim**: handles zip / MSI / CAB, normalizes the layout and removes telemetry
-   (`vctip.exe`) and unused components
+2. **Download and verification**: SHA256 for every payload; failed downloads retry with exponential
+   backoff and resume from the partial file; completed files stay cached across interrupted or
+   failed runs and are reused on retry, while the cache is cleaned up after a successful run
+3. **Unpack and trim**: handles zip / MSI (with their referenced CABs), normalizes the layout and
+   removes telemetry (`vctip.exe`) and unused components
 4. **Packaging and distribution**: 7z → tar → PowerShell fallback chain, selectable compression
    level in the GUI (fast / balanced / high)
 5. **Environment checks**: platform / msiexec / 7z / free disk space / network — problems surface
@@ -172,7 +174,7 @@ PortableMSVC/                     # repository root
     │   └── workers/            # QThread background jobs
     ├── scripts/                # CI scripts (check_update / build_headless / verify_toolchain /
     │                           #             update_readme_releases / ci_report)
-    ├── tests/                  # regression tests (core is stdlib-only; UI tests skip without PySide6)
+    ├── tests/                  # regression tests (core is stdlib-only; UI / worker smoke tests skip without PySide6)
     ├── .gitignore              # run-artifact ignore rules (scoped to the app directory)
     ├── portable_msvc.ico       # app icon (window / exe / packaging)
     └── build_nuitka.py         # one-shot Nuitka packaging script
@@ -269,11 +271,11 @@ archive and publishes it to GitHub Releases:
   archives named `PortableMSVC-<version>-<combo>.7z` (falls back to `.zip` without 7-Zip; e.g.
   `PortableMSVC-14.51.36231-x64_arm64.7z`)
 - **Pre-publish self-check**: before packing, the produced toolchain compiles hello.cpp, runs
-  CMake+Ninja and invokes signtool / nmake; any failure aborts the release so a "complete but
-  unusable" package is never published
+  CMake+Ninja (when an x64/x86 target is selected) and invokes signtool / nmake; any failure
+  aborts the release so a "complete but unusable" package is never published
 - **Quality gates**: `test.yml` runs on push / PR and before every release (ruff lint / format /
-  mypy / non-GUI tests / coverage); the build job does not start when it fails. GUI smoke tests
-  run locally in `.venv`
+  mypy / non-GUI tests / coverage); the build job does not start when it fails. GUI / worker
+  smoke tests run locally in `.venv`
 - **Publish**: every architecture combo becomes its own release (archive only; GitHub shows its
   SHA-256 digest next to the asset), with the combo encoded in the tag so packages never overwrite
   each other
@@ -284,7 +286,8 @@ archive and publishes it to GitHub Releases:
 Release tags use the form `msvc-<full MSVC version>-<arch combo>` (e.g.
 `msvc-14.51.36231-x64_x86`, `msvc-14.51.36231-x64_arm64`). After a successful publish only the
 **3 most recent versions × 2 combos = 6** `msvc-*` releases are kept; older ones are deleted
-together with their tags.
+together with their tags. Cleanup counts `msvc-*` releases globally, so releases created by
+manual dispatch with non-standard combos also occupy these 6 slots.
 
 Manual dispatch (Actions → monthly release workflow → Run workflow) accepts:
 
@@ -301,7 +304,7 @@ page.
 
 > GitHub pauses scheduled workflows after 60 days without commits; trigger the workflow manually
 > when that happens. The download tables at the top of both READMEs are synced by CI after each
-> release (6 rows kept) — no manual maintenance needed.
+> release (3 rows per table, 6 in total) — no manual maintenance needed.
 
 ## License and notes
 

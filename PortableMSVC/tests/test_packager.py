@@ -266,6 +266,25 @@ class PackDirTest(unittest.TestCase):
         self.assertTrue(any("7z 打包失败" in line for line in logs), logs)
         self.assertTrue(any("tar 打包完成" in line for line in logs), logs)
 
+    def test_backends_use_src_parent_as_cwd(self):
+        """src 位于 archive_dir 之外时，各后端仍以 src 父目录为工作目录、归档用绝对路径。"""
+        captured: list[tuple[list[str], Path]] = []
+
+        def fake_run(cmd, cwd, log=None, is_cancelled=None, timeout=7200, on_progress=None):
+            captured.append((cmd, cwd))
+            (self.arch_dir / "MSVC.7z").write_bytes(b"7z-data")
+            return True
+
+        with (
+            mock.patch("app.core.packager.shutil.which", return_value="/bin/7z"),
+            mock.patch("app.core.packager._run", side_effect=fake_run),
+        ):
+            packager.pack_dir(self.src, self.arch_dir)
+        cmd, cwd = captured[0]
+        self.assertEqual(cwd, self.src.resolve().parent)
+        self.assertTrue(Path(cmd[4]).is_absolute(), f"归档路径应为绝对路径: {cmd}")
+        self.assertEqual(Path(cmd[4]), (self.arch_dir / "MSVC.7z").resolve())
+
     def test_powershell_failure_raises_pack_error(self):
         """PowerShell 方案也失败 → PackError，不留下空归档。"""
         logs: list[str] = []

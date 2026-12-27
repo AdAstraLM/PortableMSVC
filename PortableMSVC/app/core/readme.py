@@ -88,16 +88,19 @@ def build_row(
     date: str,
     channel: str = "",
     targets: str = DEFAULT_TARGETS,
+    archive_ext: str = "7z",
 ) -> str:
     """生成一行表格（列顺序与 TABLE_HEADER 一致）。
 
     tag 可能带架构后缀（msvc-14.51.36231-x64_arm64），VC 列只展示版本号部分。
+    archive_ext 为实际归档扩展名（无 7-Zip 回退打包时为 zip），用于下载列链接文字。
     """
     version = tag.removeprefix("msvc-").split("-")[0]
+    ext = archive_ext.strip().lstrip(".") or "7z"
     return (
         f"| v{version} | v10.0.{sdk_build} | {vs_display_name(version, channel)}"
         f" | {format_targets(targets)} | {format_size(size_bytes)} | {date}"
-        f" | [.7z](../../releases/tag/{tag}) |"
+        f" | [.{ext}](../../releases/tag/{tag}) |"
     )
 
 
