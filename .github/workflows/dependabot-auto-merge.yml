@@ -52,9 +52,9 @@ jobs:
             meta=$(gh pr view "$num" --repo "$REPO" --json author,isCrossRepository,baseRefName,state \
               --jq '[.author.login, .isCrossRepository, .baseRefName, .state] | @tsv')
             IFS=$'\t' read -r author cross base state <<< "$meta"
-            # gh 的 GraphQL 返回 author.login 为 dependabot，REST 为 dependabot[bot]，两种都接受
+            # 不同接口/版本下 author.login 可能是 app/dependabot、dependabot 或 dependabot[bot]
             case "$author" in
-              dependabot|dependabot\[bot\]) ;;
+              app/dependabot|dependabot|dependabot\[bot\]) ;;
               *)
                 echo "跳过 PR #$num：author=$author cross=$cross base=$base state=$state"
                 return 1
@@ -90,12 +90,9 @@ jobs:
           }
 
           if [ "$EVENT" = "workflow_dispatch" ]; then
-            echo "DEBUG gh: $(gh --version | head -n1)"
-            echo "DEBUG list:"
-            gh pr list --repo "$REPO" --state open --limit 100 --json number,author || echo "DEBUG list failed rc=$?"
             # 手动扫描：处理所有已通过 CI 的打开中 Dependabot PR
             for num in $(gh pr list --repo "$REPO" --state open --limit 100 --json number,author \
-              --jq '.[] | select(.author.login == "dependabot" or .author.login == "dependabot[bot]") | .number'); do
+              --jq '.[] | select(.author.login == "app/dependabot" or .author.login == "dependabot" or .author.login == "dependabot[bot]") | .number'); do
               merge_one "$num"
             done
           else
