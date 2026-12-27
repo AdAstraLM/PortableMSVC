@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  解析微软官方清单，一键产出一套可整体拷贝的 Windows C/C++ 工具链<br>
+  解析微软官方清单，一键生成可整体拷贝的 Windows C/C++ 工具链<br>
   无需安装 Visual Studio · 无需管理员权限 · 解压即用
 </p>
 

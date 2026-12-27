@@ -100,15 +100,25 @@ jobs:
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<EOF
           ## MSVC 版本检测结果
-          - 状态: \`${{ steps.check.outputs.updated }}\`（true=有新版本或缺组合 / false=无更新 / error=检查失败）
-          - VS 通道: \`${{ inputs.vs || 'latest' }}\`
-          - MSVC: \`${{ steps.check.outputs.msvc_full }}\`
-          - SDK:  \`${{ steps.check.outputs.sdk_build }}\`
-          - 待构建组合: \`${{ steps.check.outputs.missing }}\`
 
-          说明: 自动触发时仅在「有新版本」或「某个架构组合尚未发布成功」时才构建，
-          且只构建缺失的组合（失败重试由该判断自动完成），不消耗多余 Windows runner；
-          手动触发时忽略该判断、强制构建所选组合。
+          | 项目 | 结果 |
+          | --- | --- |
+          | 检测状态 | \`${{ steps.check.outputs.updated }}\` |
+          | VS 通道 | \`${{ inputs.vs || 'latest' }}\` |
+          | 最新 MSVC（清单版本） | \`${{ steps.check.outputs.msvc_full }}\` |
+          | 最新 Windows SDK | \`${{ steps.check.outputs.sdk_build }}\` |
+          | 待构建组合（仅自动触发） | \`${{ steps.check.outputs.missing }}\` |
+
+          ### 字段说明
+          - **检测状态**：\`true\` = 有新版本或缺少架构组合；\`false\` = 最新版本的标准组合均已发布；\`error\` = 清单或 GitHub API 检查失败。
+          - **最新 MSVC（清单版本）**：VS 清单中的组件版本，可能与 Release tag 的工具链版本号不同。
+          - **待构建组合（仅自动触发）**：自动触发时要补建的架构组合列表，供构建矩阵使用。
+            \`[]\` 表示该版本的标准组合（x64,x86 / x64,arm64）均已发布，自动触发无需补建；
+            手动触发时忽略此值，实际构建 \`targets\` 所选组合。
+
+          ### 触发行为
+          - **自动触发（schedule）**：仅当检测状态为 \`true\` 时启动构建，且只构建缺失的组合；无更新时不占用 Windows runner。某个组合构建失败后，下次自动触发会自动补建该组合。
+          - **手动触发（workflow_dispatch）**：忽略检测结果，强制构建所选组合；发布阶段若同名 Release 已存在且附件校验通过，则跳过重建（幂等）。
           EOF
 
       - name: 打印检测结果

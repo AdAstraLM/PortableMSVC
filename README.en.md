@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  Parses Microsoft's official manifests and builds a fully copyable Windows C/C++ toolchain<br>
-  No Visual Studio install · No admin rights · Unzip and build
+  Parses Microsoft's official manifests and generates a portable, copy-anywhere Windows C/C++ toolchain<br>
+  No Visual Studio install · No admin rights · Unzip and go
 </p>
 
 <p align="center">
