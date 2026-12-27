@@ -1,9 +1,11 @@
 # Dependabot：自动为 GitHub Actions 与 Python 依赖（uv 锁文件）提交升级 PR。
+# PR 统一指向 dev 分支，由自动合并工作流在 CI 通过后合入 dev；dev 验证后再合并进 main。
 # 索引源固定官方 PyPI（与 uv.lock 一致），不使用镜像。
 version: 2
 updates:
   - package-ecosystem: "uv"
     directory: "/"
+    target-branch: "dev"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
@@ -12,6 +14,7 @@ updates:
 
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "dev"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5

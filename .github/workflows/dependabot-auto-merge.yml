@@ -1,10 +1,10 @@
-# Dependabot 自动合并：test.yml 检查通过后，自动 squash 合并 Dependabot PR 并删除其源分支。
+# Dependabot 自动合并：test.yml 检查通过后，自动 squash 合并 Dependabot PR 到 dev 并删除其源分支。
 #
 # 设计取舍：
 #   - 用 workflow_run 而非 pull_request 触发：Dependabot PR 触发的 workflow 只拿到只读
 #     GITHUB_TOKEN，无法合并；workflow_run 在默认分支上下文运行，具备仓库写权限。
-#   - 只处理 dependabot[bot] 发起、源分支在本仓库、目标为 main 且全部检查通过的 PR；
-#     人工 PR 仍由人工合并。
+#   - 只处理 dependabot[bot] 发起、源分支在本仓库、目标为 dev 且全部检查通过的 PR；
+#     人工 PR 仍由人工合并；dev 验证无误后再合并进 main。
 #   - 合并时指定 --delete-branch，PR 合并后自动删除 dependabot/* 源分支。
 #   - workflow_dispatch 用于手动扫描当前打开中的 Dependabot PR（同样要求 CI 已通过）。
 name: Dependabot 自动合并
@@ -60,7 +60,7 @@ jobs:
                 return 1
                 ;;
             esac
-            if [ "$cross" != "false" ] || [ "$base" != "main" ] || [ "$state" != "OPEN" ]; then
+            if [ "$cross" != "false" ] || [ "$base" != "dev" ] || [ "$state" != "OPEN" ]; then
               echo "跳过 PR #$num：author=$author cross=$cross base=$base state=$state"
               return 1
             fi
