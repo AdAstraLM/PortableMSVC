@@ -1,4 +1,4 @@
-# 定期清理 Actions 历史运行记录：每月 1 日自动删除 30 天前的已完成记录，
+# 定期清理 Actions 历史运行记录：每月 1 日自动删除 90 天前的已完成记录，
 # 避免 All workflows 列表与日志/产物无限累积。
 #
 # 说明：
@@ -16,7 +16,7 @@ on:
       days:
         description: 保留最近多少天的运行记录（0 表示删除全部已完成记录）
         required: false
-        default: "30"
+        default: "90"
         type: string
       dry_run:
         description: 仅列出将被删除的记录，不实际删除
@@ -42,7 +42,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          DAYS: ${{ inputs.days || '30' }}
+          DAYS: ${{ inputs.days || '90' }}
           DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: |
           set -euo pipefail
