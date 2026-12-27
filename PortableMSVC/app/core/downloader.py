@@ -2,7 +2,7 @@
 
 设计要点：
 - 流式写入 ``<dest>.part`` 临时文件（边写边算哈希），避免大文件全量进内存；
-- 下载中断（网络错误 / 校验失败）后可基于已下载部分继续（HTTP Range）；
+- 下载中断（网络错误）后可基于已下载部分继续（HTTP Range）；
 - URLError 自动指数退避重试；校验失败则丢弃临时文件重头再来；
 - 全部完成并通过 SHA256 校验后才原子改名为正式文件，杜绝半成品缓存。
 """
@@ -159,7 +159,7 @@ def download_to_file(
             # 416（Range Not Satisfiable）：服务器认为续传区间越界，通常是
             # .part 已在上一轮下载完整但未及改名（进程在 part.replace(dest)
             # 前被中断/崩溃）。此时直接校验 part 哈希：一致则视为完成，
-            # 否则丢弃 part 从头下载；该分支不消耗网络错误的重试次数。
+            # 否则丢弃 part 从头下载（不等待退避，直接进入下一轮尝试）。
             if isinstance(err, urllib.error.HTTPError) and err.code == 416:
                 try:
                     if part.exists() and _sha256_file(part) == sha256:

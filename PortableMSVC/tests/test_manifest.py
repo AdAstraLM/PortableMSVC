@@ -67,11 +67,13 @@ class CollectVersionsDefensiveTest(unittest.TestCase):
         obj = self._catalog(
             {
                 "microsoft.vc.tools.hostx64.targetx64.base": [{}],  # 段数不足
+                "microsoft.vc.14.tools.hostx64.targetx64.base": [{}],  # 版本段不完整
                 "microsoft.vc.14.42.tools.hostx64.targetx64.base": [{}],
             }
         )
         obj._collect_versions()
         self.assertNotIn("tools", obj.msvc_versions)
+        self.assertNotIn("14.tools", obj.msvc_versions)
         self.assertIn("14.42", obj.msvc_versions)
 
 

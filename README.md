@@ -47,7 +47,7 @@
 
 | 分发渠道 | 适用版本与特点 | 获取地址 |
 |---|---|---|
-| **GitHub Releases（推荐）** | 预构建压缩包，解压即用；每个版本提供 x64+x86 与 x64+arm64 两种包 | [前往 Releases](../../releases) |
+| **GitHub Releases（推荐）** | 预构建压缩包，解压即用；每个版本提供 x64 + x86 与 x64 + arm64 两种包 | [前往 Releases](../../releases) |
 | **本地构建** | 自行选择 VS 通道 / 主机与目标架构 / MSVC 与 SDK 版本 | [见「快速开始」](#快速开始) |
 | **Nuitka 打包** | 发布图形界面本体（`dist/PortableMSVC.dist/`） | [见「打包为 exe」](#打包为-exe) |
 
@@ -114,7 +114,7 @@ cmake -G Ninja -B build && cmake --build build
 
 1. **可视化配置**：VS 通道（latest / 2026 / 2022）、主机 / 目标架构、MSVC 与 SDK 版本，
    支持从清单拉取可用版本并在启动前预校验，预览版开关，配置自动记忆
-2. **下载与校验**：全程 SHA256 校验、断点续传、失败自动重试；中断或失败后自动复用缓存续传，
+2. **下载与校验**：全程 SHA256 校验、断点续传、失败自动重试；网络中断或失败后自动复用缓存续传，
    执行成功后清理下载缓存释放空间
 3. **解包与瘦身**：解包 zip / MSI / CAB，自动整理目录并移除遥测 `vctip.exe`、无用组件
 4. **打包与分发**：7z → tar → PowerShell 三级回退，GUI 可选压缩级别（快速 / 均衡 / 高压缩）
@@ -131,7 +131,8 @@ PortableMSVC/                     # 仓库根
 ├── uv.lock                       # 依赖锁定（uv sync 生成，随仓库提交）
 ├── docs/                         # README 横幅（banner.png / banner-en.png）
 ├── badges/                       # 徽章数据（release.json，由 CI 更新）
-├── .github/workflows/            # CI：测试检查（test.yml）+ 每月自动发布（release.yml）
+├── .github/workflows/            # CI：测试检查（test.yml）、每月自动发布（release.yml）、
+│                                 #     Dependabot 自动合并、Actions 历史清理
 ├── .github/dependabot.yml        # 依赖自动升级（uv / GitHub Actions）
 ├── .github/ISSUE_TEMPLATE/       # Bug / 功能建议模板
 └── PortableMSVC/                 # 应用代码
@@ -153,7 +154,7 @@ PortableMSVC/                     # 仓库根
     ├── scripts/                # CI 脚本（check_update / build_headless / verify_toolchain /
     │                           #           update_readme_releases / ci_report）
     ├── tests/                  # 回归测试（core 层仅标准库；UI 冒烟测试缺 PySide6 时跳过）
-    ├── .gitignore              # 运行产物忽略规则（根 .gitignore 引用）
+    ├── .gitignore              # 运行产物忽略规则（仅作用于应用目录）
     ├── portable_msvc.ico       # 应用图标（窗口 / exe / 打包）
     └── build_nuitka.py         # Nuitka 一键打包脚本
 ```
@@ -201,7 +202,7 @@ python -m unittest tests.test_check_update tests.test_downloader tests.test_envi
                   tests.test_readme tests.test_ui_smoke tests.test_worker_smoke -v
 ```
 
-> 覆盖：CAB 提取、下载校验重试、流水线备份/取消/进度、脚本渲染、打包子进程超时与取消、
+> 覆盖：MSI 中 CAB 名提取、下载校验重试、流水线备份/取消/进度、脚本渲染、打包子进程超时与取消、
 > 清单防御、zip 解包取消、README 表格同步。上述命令在 `.venv` 已同步的前提下可直接用
 > `python`；也可写成 `uv run python -m unittest ...`。
 
@@ -235,10 +236,10 @@ uv run python build_nuitka.py     # 完整打包；--clean 清理缓存后重打
 - **并发控制**：`concurrency` 锁保证同一时间只跑一个发布流程，避免两次触发并发构建同一版本
 - **构建**：`PortableMSVC/scripts/build_headless.py` 无 GUI 运行核心流水线，两个架构组合
   matrix 并行构建（各自独立输出目录），归档命名为
-  `PortableMSVC-<版本>-<架构组合>.7z`（如 `PortableMSVC-14.51.36231-x64_arm64.7z`）
+  `PortableMSVC-<版本>-<架构组合>.7z`（无 7-Zip 时回退 `.zip`；如 `PortableMSVC-14.51.36231-x64_arm64.7z`）
 - **发布前自检**：打包前用产物真实编译 hello.cpp、跑 CMake+Ninja 并调用 signtool / nmake，
   任一检查失败即中止发布，避免把"目录齐全但不可用"的包装发出去
-- **质量门禁**：push / PR 与发版前统一运行 `test.yml`（ruff / mypy / 非 GUI 测试 / 覆盖率），
+- **质量门禁**：push / PR 与发版前统一运行 `test.yml`（ruff lint / 格式检查 / mypy / 非 GUI 测试 / 覆盖率），
   未通过时构建 job 不会启动；GUI 冒烟用例在本地 `.venv` 跑
 - **发布**：每个架构组合发布一个独立 Release（只含归档，SHA-256 摘要由 GitHub 在附件旁直接展示），
   tag 带架构后缀，互不覆盖

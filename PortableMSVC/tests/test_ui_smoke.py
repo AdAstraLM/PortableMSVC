@@ -1,8 +1,8 @@
 """UI 层冒烟测试（Qt offscreen 模式）。
 
 无 PySide6 的环境会自动跳过；CI 还会设置 PORTABLEMSVC_SKIP_GUI=1 显式跳过
-（即使镜像里意外装上了 PySide6 也不会误跑）。本地可用项目 .venv 运行：
-    .venv/Scripts/python.exe -m unittest discover -s tests -q
+（即使镜像里意外装上了 PySide6 也不会误跑）。本地在 PortableMSVC/ 下用仓库根的 .venv 运行：
+    uv run python -m unittest discover -s tests -q
 """
 
 from __future__ import annotations
@@ -254,6 +254,10 @@ class MainWindowSmokeTest(unittest.TestCase):
         win.sdk_edit.setText("10.0.26100.0")  # 完整 SDK 版本号
         cfg = win._collect_config()
         self.assertEqual(win._version_choice_error(cfg), "")
+
+        win._catalog_versions = {"msvc": ["14.40", "14.42"], "sdk": ["26100"]}
+        win.msvc_edit.setText("14.4")  # 多个候选前缀不唯一
+        self.assertIn("14.4", win._version_choice_error(win._collect_config()))
 
     def test_version_choice_error_skips_without_catalog(self):
         win = self.win

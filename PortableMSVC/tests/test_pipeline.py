@@ -208,7 +208,7 @@ class SdkCabDownloadTest(unittest.TestCase):
                 self.p._download_sdk(_FakeCatalog(pkg_no_cab), "sdk")
 
     def test_cab_download_reports_progress(self):
-        """P1-2：cab 下载期间必须上报进度（80-84 区间），进度条不再卡死 80%。"""
+        """P1-2：cab 下载期间必须上报进度（80 ≤ 进度 < 84），进度条不再卡死 80%。"""
         progress: list[int] = []
         cfg = PipelineConfig(output_dir=self.tmp, targets=["x64"])
         p = Pipeline(cfg, on_progress=progress.append)
@@ -229,7 +229,9 @@ class SdkCabDownloadTest(unittest.TestCase):
         ):
             p._download_sdk(_FakeCatalog(SDK_PKG), "sdk")
 
-        self.assertTrue(any(80 <= v < 84 for v in progress), f"未在 80-84 区间上报进度: {progress}")
+        self.assertTrue(
+            any(80 <= v < 84 for v in progress), f"未在 80 ≤ 进度 < 84 上报: {progress}"
+        )
 
     def test_missing_sdk_pkg_raises(self):
         """P1-2：SDK 包缺失必须中断（raise），而不是告警后继续执行。"""

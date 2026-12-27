@@ -1,6 +1,6 @@
 """主窗口：配置面板 + 阶段化进度 + 日志区 + 结果卡片。
 
-状态机：IDLE → CHECKING → RUNNING → DONE / FAILED
+界面状态：就绪 → 环境检测中 / 执行中 → 完成 / 失败 / 已取消
 布局（方案 A / VS Installer 风格）：顶部阶段指示器 → 配置两列网格 →
 阶段进度条（6 段）→ 可折叠日志 → 结果面板 → 底部固定操作条
 """
@@ -80,8 +80,11 @@ def _sdk_build(value: str) -> str:
 
 
 def _version_matches(value: str, available: list[str]) -> bool:
-    """精确或唯一前缀匹配（与 manifest._resolve_version 的规则保持一致）。"""
-    return any(v == value or v.startswith(value) or value.startswith(v + ".") for v in available)
+    """精确命中或唯一前缀匹配（与 manifest._resolve_version 的规则保持一致）。"""
+    if value in available:
+        return True
+    cands = [v for v in available if v.startswith(value) or value.startswith(v + ".")]
+    return len(cands) == 1
 
 
 class MainWindow(QWidget):
@@ -743,7 +746,7 @@ class MainWindow(QWidget):
     def _set_running(self, running: bool, check_only: bool = False):
         for w in (self.env_check_btn, self.start_btn, self.fetch_versions_btn):
             w.setEnabled(not running)
-        # 环境检测（check_only）同样可取消（网络检查等长耗时步骤可中断）
+        # 环境检测（check_only）同样可取消（检查项之间会检查取消状态）
         self.cancel_btn.setVisible(running)
         # 执行时配置区降噪：置灰并锁定，焦点让给进度与日志
         self.config_area.setEnabled(not running)
@@ -820,7 +823,7 @@ class MainWindow(QWidget):
             self.result_title.setObjectName("resultTitleCancelled")
             self.result_title.setText("操作已取消")
             detail = (
-                "已中止执行。下载缓存已保留（便于断点续传），"
+                "已中止执行。已完成的下载缓存已保留（重新执行时会自动复用），"
                 "部分解包产物可能残留，可在确认后手动清理并重新开始。"
             )
             if result.msvc_dir and result.msvc_dir.exists():

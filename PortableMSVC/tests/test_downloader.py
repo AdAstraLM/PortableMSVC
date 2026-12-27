@@ -168,11 +168,11 @@ class Http416ResumeTest(unittest.TestCase):
             self.assertEqual(dest.read_bytes(), good)
             self.assertEqual(uo.call_count, 2)
 
-    def test_416_does_not_consume_retry_budget(self):
-        """416 分支不消耗网络错误重试次数：连续 416 后仍能全量重下。"""
+    def test_repeated_416_then_full_download_succeeds(self):
+        """连续 416 后仍可在总尝试次数内全量重下。"""
         good = b"after-many-416s"
         sha = hashlib.sha256(good).hexdigest()
-        # 3 次 416（若消耗 MAX_RETRIES=3 会失败）+ 1 次全量成功
+        # 连续 3 次 416 消耗前 3 次尝试，第 4 次（MAX_RETRIES+1）全量成功
         responses = [_http416(), _http416(), _http416(), _Ctx(good)]
         with tempfile.TemporaryDirectory() as td:
             dest = Path(td) / "f.bin"

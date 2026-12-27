@@ -6,7 +6,7 @@
 
 用法：
   python scripts/update_readme_releases.py --readme README.md \
-      --tag msvc-14.51.36231 --sdk 28000 --size 152043520 \
+      --tag msvc-14.51.36231-x64_x86 --sdk 28000 --size 152043520 \
       --date 2026/12/10 --vs latest --targets x64,x86
 """
 

@@ -1,7 +1,7 @@
 """把 CI 各项检查的结果汇总到 GitHub Actions 的运行摘要（Step Summary）。
 
 由 .github/workflows/test.yml 在最后一步调用：
-  uv run --no-sync python scripts/ci_report.py >> "$GITHUB_STEP_SUMMARY"
+  python3 scripts/ci_report.py >> "$GITHUB_STEP_SUMMARY"
 
 输入：
 - 环境变量 RUFF / RUFF_FORMAT / MYPY / UNITTEST / COVERAGE：对应步骤的 outcome

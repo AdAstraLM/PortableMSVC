@@ -1,7 +1,7 @@
 """PipelineWorker 冒烟测试（QThread 信号转发与执行分支）。
 
 无 PySide6 的环境自动跳过；CI 通过 PORTABLEMSVC_SKIP_GUI=1 显式跳过。
-本地用项目 .venv 运行。
+本地在 PortableMSVC/ 下用仓库根的 .venv（或 uv run）运行。
 """
 
 from __future__ import annotations

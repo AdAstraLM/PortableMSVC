@@ -3,19 +3,19 @@
 本目录是 PortableMSVC 的单元测试与冒烟测试集合。目标是：**不依赖网络、不依赖 GUI 环境也能跑核心逻辑**，并在有 PySide6 时额外验证界面与后台线程。
 
 - 测试框架：Python 标准库 `unittest` + `unittest.mock`（未引入 pytest）
-- 当前规模：298 个用例（16 个 GUI 冒烟在无 PySide6 或 CI 显式跳过）
+- 当前规模：298 个用例（25 个 UI / worker 冒烟：16 个 UI + 9 个 worker，在无 PySide6 或 CI 显式跳过）
 - 覆盖率门禁（coverage.py 行覆盖）：`app/core` 与 `app/utils` 100%，由 CI 强制
 - 入口说明见 [__init__.py](__init__.py)：把项目根加入 `sys.path`，因此 core 层可直接 `from app.core...`
 
 ## 运行方式
 
-所有命令均在项目根 `PortableMSVC/` 下执行。
+所有命令均在应用目录 `PortableMSVC/` 下执行；虚拟环境 `.venv` 位于仓库根（应用目录的上一级）。
 
 | 场景 | 命令 | 说明 |
 |---|---|---|
-| 仅核心逻辑（标准库 Python） | `python -m unittest discover -s tests -q` | UI/worker 用例自动跳过（16 个） |
-| 全量（含 UI/worker） | `.venv\Scripts\python.exe -m unittest discover -s tests -q` | Windows 本地开发环境；需 PySide6 |
-| Linux/macOS 全量 | `.venv/bin/python -m unittest discover -s tests -q` | 同上 |
+| 仅核心逻辑（标准库 Python） | `python -m unittest discover -s tests -q` | UI/worker 用例自动跳过（25 个） |
+| 全量（含 UI/worker） | `..\.venv\Scripts\python.exe -m unittest discover -s tests -q` | Windows 本地开发环境；需 PySide6 |
+| Linux/macOS 全量 | `../.venv/bin/python -m unittest discover -s tests -q` | 同上 |
 | 单文件 | `python -m unittest tests.test_downloader -v` | 调试单个模块时使用 |
 | 单用例 | `python -m unittest tests.test_pipeline_run.RunFlowTest.test_success_flow -v` | 精确定位失败 |
 | 失败即停 | `python -m unittest discover -s tests -f` | 适合本地快速迭代 |
@@ -98,25 +98,25 @@ uv run coverage report --rcfile=../pyproject.toml -m
 ## CI 集成
 
 - `.github/workflows/test.yml` 在 push / PR 以及发版时运行：用
-  `uv sync --frozen --only-group dev` 安装检查工具（ruff / mypy / coverage），再依次执行
-  ruff、`ruff format --check`、mypy、unittest 与覆盖率门禁。
+  `uv sync --frozen --only-group dev` 安装检查工具（dev 组：ruff / mypy / coverage / nuitka），
+  再依次执行 ruff、`ruff format --check`、mypy、unittest 与覆盖率门禁。
 - 发版工作流（`release.yml`）通过 `workflow_call` 复用同一份定义，`build` job 依赖
   其成功结果：测试或静态检查失败时不会消耗 Windows 构建机时。
-- CI 不安装 PySide6，并显式设置 `PORTABLEMSVC_SKIP_GUI=1`：16 个 UI / worker 冒烟用例
-  跳过（输出 `OK (skipped=16)`）。这是有意取舍——Release 发布的是工具链压缩包，不含 GUI，
+- CI 不安装 PySide6，并显式设置 `PORTABLEMSVC_SKIP_GUI=1`：25 个 UI / worker 冒烟用例
+  跳过（输出 `OK (skipped=25)`）。这是有意取舍——Release 发布的是工具链压缩包，不含 GUI，
   冒烟用例不影响发布产物；这些用例在本地 `.venv` 中跑全量即可。显式开关保证即使 CI
   将来误装了 PySide6，也不会静默执行 UI 用例。
 - 运行结束后会在 Actions 的 Summary 页输出逐项结果表（ruff / 格式 / mypy /
   单元测试 / 覆盖率）；失败项附带日志尾部，无需逐层展开日志即可判断问题。
 - 覆盖率门禁：`app/core` 与 `app/utils` 要求 100% 行覆盖（配置见根 `pyproject.toml`）。
-- 发布前建议用 `.venv` 跑全量 298 个用例（含 16 个 GUI 冒烟）。
+- 发布前建议用仓库根的 `.venv` 跑全量 298 个用例（含 25 个 UI / worker 冒烟）。
 
 ## 常见问题
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| `Ran 298 tests ... OK (skipped=16)` | 当前 Python 没有 PySide6，GUI 用例按设计跳过；换 `.venv` 解释器即可全跑 |
-| `ModuleNotFoundError: PySide6` | 用 `.venv` 运行，或在项目根执行 `uv sync` 安装依赖 |
+| `Ran 298 tests ... OK (skipped=25)` | 当前 Python 没有 PySide6，GUI 用例按设计跳过；换仓库根的 `.venv` 解释器即可全跑 |
+| `ModuleNotFoundError: PySide6` | 用仓库根的 `.venv` 运行，或在仓库根执行 `uv sync` 安装依赖 |
 | Windows 上 `test_ui_smoke` 创建窗口失败 | 确认未被外部修改 `QT_QPA_PLATFORM`；模块会自动设为 `offscreen` |
 | 测试间偶发 “QThread destroyed while running” | 不要对 `PipelineWorker` 调用 `start()`；冒烟测试直接调用 `run()` |
 | 新增用例在 Linux CI 失败、本地通过 | 检查是否依赖 `sys.platform`/反斜杠路径；用 `mock.patch` 固定平台或改用 `Path` 断言 |

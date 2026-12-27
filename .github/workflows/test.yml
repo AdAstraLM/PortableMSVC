@@ -2,9 +2,9 @@
 #
 # 设计取舍：CI 不安装 PySide6。
 #   - Release 发布的是工具链压缩包，不含 GUI，UI 冒烟用例不影响发布产物；
-#   - PySide6 全家桶体积大，为 16 个冒烟用例占用带宽与 runner 时间不划算；
+#   - PySide6 全家桶体积大，为 25 个冒烟用例占用带宽与 runner 时间不划算；
 #   - UI / worker 用例在本地 .venv（已装 PySide6）跑全量，缺失时自动跳过。
-# 因此 CI 只安装 dev 组（ruff / mypy / coverage），跳过项目运行依赖。
+# 因此 CI 只安装 dev 组（ruff / mypy / coverage / nuitka），跳过项目运行依赖。
 #
 # 结果呈现：各检查步骤都保留日志并 continue-on-error，最后一步把逐项结果
 # 写入运行摘要（$GITHUB_STEP_SUMMARY），失败项附带日志尾部；任一失败时该步返回 1。

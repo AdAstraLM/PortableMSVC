@@ -22,7 +22,7 @@ MANIFEST_URLS = {
     "2022": "https://aka.ms/vs/17/release/channel",
 }
 
-# 清单拉取的重试策略：与文件下载一致，网络抖动时指数退避重试
+# 清单拉取的重试策略：网络抖动时指数退避重试（最多尝试 MAX_RETRIES 次）
 MAX_RETRIES = 3
 RETRY_BASE_DELAY = 1.0
 
@@ -120,10 +120,9 @@ class VSCatalog:
                 and "premium" not in pid
             ):
                 parts = pid.split(".")
-                # 提取 "14.42"（段 2-3）；段数不足时为空串，被下方 isdigit 过滤
-                pver = ".".join(parts[2:4]) if len(parts) >= 4 else ""
-                if pver and pver[0].isnumeric():
-                    self.msvc_versions[pver] = pid
+                # 提取 "14.42"（段 2-3）；段数不足或版本段非纯数字时跳过（防畸形 id）
+                if len(parts) >= 4 and parts[2].isdigit() and parts[3].isdigit():
+                    self.msvc_versions[f"{parts[2]}.{parts[3]}"] = pid
             elif pid.startswith("microsoft.visualstudio.component.windows10sdk.") or pid.startswith(
                 "microsoft.visualstudio.component.windows11sdk."
             ):

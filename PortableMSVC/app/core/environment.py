@@ -58,7 +58,7 @@ def run_checks(
             EnvCheck(
                 "操作系统",
                 "error",
-                f"当前为 {sys.platform}，Windows SDK 解包将依赖 msitextract，建议在 Windows 上运行",
+                f"当前为 {sys.platform}，Windows SDK 解包将依赖 msiextract，建议在 Windows 上运行",
             )
         )
 
@@ -73,7 +73,7 @@ def run_checks(
     # 7z（可选，仅影响打包压缩率）
     _check_cancel()
     if shutil.which("7z"):
-        checks.append(EnvCheck("7-Zip", "info", "已安装，将使用超高压缩率打包"))
+        checks.append(EnvCheck("7-Zip", "info", "已安装，将使用 7-Zip 打包（压缩级别可配）"))
     else:
         checks.append(EnvCheck("7-Zip", "warn", "未安装，将回退到 tar/zip 打包（压缩率较低）"))
 

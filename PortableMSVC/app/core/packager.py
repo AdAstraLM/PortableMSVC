@@ -1,6 +1,6 @@
 """打包模块：把生成的工具链目录压缩为可分发的归档。
 
-依次尝试：7z（超高压缩，优先）→ 系统 tar（zip）→ PowerShell Compress-Archive。
+依次尝试：7z（压缩级别可配，默认均衡，优先）→ 系统 tar（zip）→ PowerShell Compress-Archive。
 子进程支持取消与超时：取消/超时都会终止子进程，不留后台残留。
 7z 场景通过 ``-bsp1`` 把压缩进度输出到 stdout，由 _run 实时解析并上报
 on_progress(0-100)，解决打包大目录（数万文件、可能数十分钟）期间进度条停滞。

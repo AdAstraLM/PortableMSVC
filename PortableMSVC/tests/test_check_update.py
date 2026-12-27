@@ -151,7 +151,7 @@ class _HttpResp:
 
 
 class FetchReleasesTest(unittest.TestCase):
-    """fetch_releases / fetch_tags 的请求构造与异常响应防御。"""
+    """fetch_releases 的请求构造与异常响应防御。"""
 
     def test_request_url_and_token_header(self):
         with mock.patch(

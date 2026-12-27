@@ -3,7 +3,7 @@
 只依赖标准库，供 build_headless.py（--verify）与 CI 复用。检查项：
 
 1. 每个目标架构：``setup_<arch>.bat`` 能设置环境，且 ``cl.exe`` 指向工具链内；
-2. 用 ``cl`` 编译并运行 hello.cpp（arm64 目标只编译不运行，宿主无法执行）；
+2. 用 ``cl`` 编译并运行 hello.cpp（仅 x64 宿主且非 arm64 目标时运行 exe；其余交叉目标只编译不运行）；
 3. CMake + Ninja 能配置并构建同一个 hello（仅在选了 x64/x86 目标时执行）；
 4. ``signtool`` 与 ``nmake`` 可正常调用。
 

@@ -4,12 +4,13 @@
 核心逻辑复用 app.core.manifest.VSCatalog，无 GUI / 平台依赖，可在任何 runner 上运行。
 
 输出（写入 $GITHUB_OUTPUT；非 CI 环境打印到 stdout）：
-  updated    三态：true（有新版本）/ false（无更新）/ error（检查失败）
+  updated    三态：true（有新版本或缺组合）/ false（无更新）/ error（检查失败）
+  missing    缺失的架构组合 JSON 数组（如 ["x64,x86"]），供 workflow matrix 使用
   msvc_full  最新 MSVC 完整版本号（如 14.42.34433）
   sdk_build  Windows SDK build 号（如 26100）
 
 判定逻辑：
-  1. 解析 VS 稳定通道清单（aka.ms/vs/stable/channel），取最新 MSVC 工具链包，
+  1. 按 --vs 所选通道解析 VS 清单（默认 aka.ms/vs/stable/channel），取最新 MSVC 工具链包，
      以其包的 version 字段作为"清单组件版本"（前三段，如 14.52.37032）；
      注意它与包内实际工具链目录（如 14.52.37025）可能不同：
   2. Release tag 用的是**包内工具链版本**（用户 `cl` 能核对），因此比对不能看 tag，

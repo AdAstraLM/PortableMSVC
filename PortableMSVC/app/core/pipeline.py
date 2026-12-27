@@ -1,5 +1,5 @@
-"""整体流水线编排：清单解析 → MSVC 下载解包 → Windows SDK 下载解包 →
-附加组件（CMake/Ninja、vcpkg）→ 整理瘦身 → 生成环境脚本 → 打包。
+"""整体流水线编排：清单解析 → MSVC 下载解包 → Windows SDK 下载（含附加组件
+CMake/Ninja、vcpkg）与解包 → 整理瘦身 → 生成环境脚本 → 打包。
 
 本模块只依赖 core 内其它模块，不引入任何 GUI 框架。
 进度通过 on_progress(0-100) 回调上报，日志通过 on_log(str) 上报，
@@ -178,7 +178,7 @@ exit /b 1
 
 # PowerShell：把本工具链目录追加进用户环境变量（去重，保留 REG_EXPAND_SZ）
 # 脚本目录通过环境变量 _MSVC_ROOT 传入（cmd 负责展开 %~dp0），保持便携性。
-# 末尾广播 WM_SETTINGCHANGE，让资源管理器立即刷新环境缓存，无需重启。
+# 末尾广播 WM_SETTINGCHANGE，让资源管理器立即刷新环境缓存，无需重启系统。
 # 注意：PowerShell 中逗号的优先级高于 +，@($a+$b, $c+$d) 会把「字符串 + 数组」
 # 拼成一个空格分隔的字符串（-join ';' 随之失效）。因此数组元素必须逐个加括号，
 # 让每个元素独立求值后再由逗号组合成真正的数组。
@@ -194,7 +194,7 @@ _PS_INSTALL = r"""$t=$env:_MSVC_ROOT;$arch='__TARGET__';$h='__HOST__';$vc='VC\To
 # - WindowsSDKVersion / VCToolsVersion：精确匹配本工具链写入的值才删除 —— 这两个
 #   变量可能被其它 Visual Studio 安装使用；且空字符串值会让 Nuitka 解析版本号崩溃
 #   （int('')），因此不能留空值，必须干净删除（版本型变量非系统必需，DeleteValue 安全）。
-# 末尾广播 WM_SETTINGCHANGE，让资源管理器立即刷新环境缓存，无需重启。
+# 末尾广播 WM_SETTINGCHANGE，让资源管理器立即刷新环境缓存，无需重启系统。
 _PS_UNINSTALL = r"""$t=$env:_MSVC_ROOT;$subs=@('VC\','Windows Kits\','Common7\','vcpkg-cache');$reg=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment',$true);function Remove-EnvPath($n){$cur=$reg.GetValue($n,'',[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames);if($cur -isnot [string]){return};$parts=@();foreach($p in ($cur -split ';')){if(-not $p){continue};$ours=$false;foreach($s in $subs){if($p.StartsWith($t+$s,[System.StringComparison]::OrdinalIgnoreCase)){$ours=$true;break}};if(-not $ours){$parts+=$p}};$reg.SetValue($n,($parts -join ';'),[Microsoft.Win32.RegistryValueKind]::ExpandString)};function Remove-EnvValue($n,$val){$cur=$reg.GetValue($n,'',[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames);if($cur -eq $val){$reg.DeleteValue($n)}};Remove-EnvPath 'PATH';Remove-EnvPath 'INCLUDE';Remove-EnvPath 'LIB';Remove-EnvPath 'VCToolsInstallDir';Remove-EnvPath 'WindowsSdkBinPath';Remove-EnvValue 'WindowsSDKVersion' ('__SDKV__\');Remove-EnvValue 'VCToolsVersion' '__MSVCV__';__EXTRA_UNINSTALL__$reg.Close();$s='[DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,IntPtr wParam,string lParam,uint fuFlags,uint uTimeout,out IntPtr lpdwResult);';$t=Add-Type -MemberDefinition $s -Name WinAPI -Namespace Native -PassThru;$null=$t::SendMessageTimeout([IntPtr]0xffff,0x001A,[IntPtr]::Zero,'Environment',0x0002,3000,[ref]([IntPtr]::Zero))"""
 
 

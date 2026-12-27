@@ -21,9 +21,10 @@ hello.cpp、跑 CMake+Ninja、调用 signtool/nmake；全部通过后才压缩�
 
 CI 集成：
   成功后将归档绝对路径写入 $GITHUB_OUTPUT（key: archive）、实际主机架构写入
-  key: host，并把实际工具链版本写入 key: msvc_full（workflow 用它做 Release tag 与
-  README 的版本号），供 workflow 上传 Release；非 CI 环境打印到 stdout。失败时退出码
-  非 0，并打印 result.error。
+  key: host、完整工具链版本写入 key: msvc_full（workflow 用它做 Release tag 与
+  README 的版本号）、显示版本写入 key: msvc_version、Windows SDK 完整版本写入
+  key: sdk_version，供 workflow 上传 Release 与兜底；非 CI 环境打印到 stdout。失败时
+  退出码非 0，并打印 result.error。
 
 注意：
   accept_license 在此固定为 True —— 自动化流程无法弹窗勾选许可协议，

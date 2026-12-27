@@ -1,7 +1,8 @@
-"""解包模块：zip 包、Windows SDK 的 .msi / .cab。
+"""解包模块：zip 包、Windows SDK 的 .msi（及其引用的 .cab）。
 
-Windows 上通过 msiexec 管理式安装（/a）把 MSI 展开到目标目录；
-非 Windows 平台退化为 msiextract（需安装 msitools）。
+Windows 上通过 msiexec 管理式安装（/a）把 MSI 展开到目标目录（msiexec 会读取
+同目录下的 .cab 内容）；非 Windows 平台退化为 msiextract（需安装 msitools）。
+另提供 get_msi_cabs() 从 MSI 二进制扫描 cab 文件名，用于清单交叉校验。
 """
 
 from __future__ import annotations
