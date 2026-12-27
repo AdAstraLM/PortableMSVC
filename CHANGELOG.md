@@ -1,6 +1,8 @@
 # 更新日志
 
-本文件记录用户可见的变更。版本号遵循语义化版本，发布记录以 GitHub Releases 为准。
+本文件记录应用 / 界面层用户可见的变更，版本号遵循语义化版本（以 `pyproject.toml` 的
+`[project] version` 为准，当前为 1.0.0）。GitHub Releases 发布的是 `msvc-*` 工具链构建包，
+不与应用版本一一对应；以下条目仍处于「未发布」状态。
 
 ## [未发布]
 
@@ -8,6 +10,8 @@
 
 - CI：push / PR 自动运行 ruff（lint 与格式检查）、mypy、单元测试与覆盖率门禁，发版流程复用同一份配置
 - CI 运行摘要在 Actions Summary 页逐项展示通过/失败，失败项附带日志尾部
+- CI：新增 Actions 历史运行记录定期清理（每月 1 日清理 90 天前的已完成记录，可手动指定保留天数 / dry-run）
+- CI：Dependabot 升级 PR 统一指向 `dev`，CI 通过后自动 squash 合并并删除源分支
 - 发布前产物自检：用生成的工具链真实编译 hello.cpp，并验证 CMake+Ninja / signtool / nmake
 - 界面支持“获取可用版本”，从清单选择 MSVC / Windows SDK，并在启动前预校验
 - 环境检测按所选 VS 通道探测网络，与实际构建保持一致

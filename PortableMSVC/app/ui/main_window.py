@@ -168,7 +168,7 @@ class MainWindow(QWidget):
 
         text_col = QVBoxLayout()
         text_col.setSpacing(4)
-        title = QLabel("便携式 MSVC 工具链")
+        title = QLabel("便携版 MSVC 工具链")
         title.setObjectName("appTitle")
         subtitle = QLabel(
             "一键下载 MSVC 编译器 + Windows SDK，无需安装 Visual Studio，自动打包为绿色工具链"

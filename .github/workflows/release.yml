@@ -6,7 +6,7 @@
 #   1. check job（ubuntu，轻量）：解析 VS 通道清单取最新 MSVC 版本，
 #      并算出该版本还缺哪些架构组合（上次失败/未发布的组合会自动补建）；
 #   2. 有更新时才触发 build job（windows，重活）：
-#      按架构组合 matrix 并行构建（自动触发固定 x64,x86 与 x64,arm64）：
+#      按架构组合 matrix 并行构建（自动触发只构建缺失的标准组合 x64,x86 / x64,arm64）：
 #      无头运行流水线（下载 MSVC+SDK → 解包瘦身 → 生成环境脚本），
 #      随后用产物做可用性自检（编译 hello.cpp / CMake+Ninja / signtool / nmake），
 #      通过后才打包；归档命名为 PortableMSVC-<完整版本>-<架构组合>.7z（无 7-Zip 时回退 .zip），
@@ -15,7 +15,7 @@
 #      手动触发（workflow_dispatch）则忽略更新判断，强制构建单个所选组合。
 #   4. 收尾 job（publish，ubuntu，串行）在全部构建结束后统一：
 #      把本次版本写进 README 顶部「下载」表格（中英两版，每份各保留 6 行 = 两张表各 3 行）并提交，
-#      再清理旧 Release（仅保留最近 6 个 = 3 个版本 × 2 个架构组合）。
+#      再清理旧 Release（仅保留最近发布的 6 个 msvc-* Release，常规自动发布下等价于 3 个版本 × 2 个标准组合）。
 #   5. 幂等与并发：Release 已存在且附件完整时跳过重建；concurrency 锁避免并发重复构建。
 #
 # 触发方式：
@@ -39,7 +39,7 @@ on:
         options: ["latest", "2026", "2022"]
         default: "latest"
       targets:
-        description: 目标架构组合（手动触发只构建所选组合；自动触发固定构建 x64 + x86 与 x64 + arm64）
+        description: 目标架构组合（手动触发只构建所选组合；自动触发只构建缺失的标准组合 x64 + x86 / x64 + arm64）
         type: choice
         options:
           - "x64,x86"
@@ -106,13 +106,14 @@ jobs:
           | 检测状态 | \`${{ steps.check.outputs.updated }}\` |
           | VS 通道 | \`${{ inputs.vs || 'latest' }}\` |
           | 最新 MSVC（清单版本） | \`${{ steps.check.outputs.msvc_full }}\` |
-          | 最新 Windows SDK | \`${{ steps.check.outputs.sdk_build }}\` |
+          | 最新 Windows SDK（build 号） | \`${{ steps.check.outputs.sdk_build }}\` |
           | 待构建组合（仅自动触发） | \`${{ steps.check.outputs.missing }}\` |
 
           ### 字段说明
           - **检测状态**：\`true\` = 有新版本或缺少架构组合；\`false\` = 最新版本的标准组合均已发布；\`error\` = 清单或 GitHub API 检查失败。
           - **最新 MSVC（清单版本）**：VS 清单中的组件版本，可能与 Release tag 的工具链版本号不同。
-          - **待构建组合（仅自动触发）**：自动触发时要补建的架构组合列表，供构建矩阵使用。
+          - **最新 Windows SDK（build 号）**：完整版本号写作 \`10.0.<build>.0\`（与 Release 说明中的写法一致）。
+          - **待构建组合（仅自动触发）**：自动触发时需要构建（含失败补建）的架构组合列表，供构建矩阵使用。
             \`[]\` 在检测状态为 \`false\` 时表示该版本的标准组合（x64,x86 / x64,arm64）均已发布，自动触发无需补建；
             检测状态为 \`error\` 时该值同样为空，仅表示未计算，不代表已发布；手动触发时忽略此值，实际构建 \`targets\` 所选组合。
 
@@ -469,7 +470,7 @@ jobs:
           echo "README 同步失败，Release 已发布但下载表格未更新" >> "$GITHUB_STEP_SUMMARY"
           exit 1
 
-      # 仅保留最近 6 个 msvc-* Release（3 个版本 × 2 个架构组合），更旧的删除
+      # 仅保留最近发布的 6 个 msvc-* Release（常规自动发布下等价于 3 个版本 × 2 个标准组合），更旧的删除
       # （连带 tag，避免堆积与未来冲突）
       - name: 清理旧 Release（保留最近 6 个）
         env:

@@ -31,6 +31,7 @@
 | [test_downloader.py](test_downloader.py) | `app.core.downloader` | 缓存命中、SHA 校验重试、416 续传、取消清理、206 续传、重试耗尽、进度估算、URL 转义 |
 | [test_extractor.py](test_extractor.py) | `app.core.extractor` | MSI cab 名提取、zip 解包/取消/zip 炸弹、Zip Slip、msiexec/msiextract、超时与 kill 兜底 |
 | [test_environment.py](test_environment.py) | `app.core.environment` | 平台检查、msiexec/7z、磁盘分级（8/12 GB）、网络失败、取消 |
+| [test_logger.py](test_logger.py) | `app.utils.logger` | 日志落盘与轮转、写失败提示、打包态判定（`is_compiled` / `exe_dir`） |
 | [test_packager.py](test_packager.py) | `app.core.packager` | 7z/tar/PowerShell 三种后端、进度解析、超时/取消/启动失败、kill 兜底 |
 | [test_pipeline.py](test_pipeline.py) | `app.core.pipeline` 私有步骤 | 旧目录备份（保留 2 份）、SDK cab 下载、关键包缺失、DIA SDK、瘦身保留 CMake、redist、环境脚本渲染 |
 | [test_pipeline_run.py](test_pipeline_run.py) | `Pipeline.run()` 编排 | 成功链路、许可未接受、配置非法早退、下载/打包取消、异常兜底、`pack=False` |

@@ -31,8 +31,8 @@
     - 缓存目录：Nuitka 默认把编译缓存放在 %LOCALAPPDATA%\\Nuitka\\Nuitka\\Cache。
       受限环境（目录只读、受管策略、沙箱等）下会报 "failed to create cache directory"，
       此时用环境变量把缓存指到可写目录即可，不影响打包结果：
-        PowerShell: $env:NUITKA_CACHE_DIR = "d:\\Trae\\PortableMSVC\\.nuitka-cache"
-        cmd:        set NUITKA_CACHE_DIR=d:\\Trae\\PortableMSVC\\.nuitka-cache
+        PowerShell: $env:NUITKA_CACHE_DIR = "D:\\writable-dir\\.nuitka-cache"
+        cmd:        set NUITKA_CACHE_DIR=D:\\writable-dir\\.nuitka-cache
 """
 
 from __future__ import annotations

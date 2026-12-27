@@ -7,7 +7,7 @@
 - 环境变量 RUFF / RUFF_FORMAT / MYPY / UNITTEST / COVERAGE：对应步骤的 outcome
   （success / failure / skipped / cancelled）；
 - 当前目录下的日志文件：ruff.log / ruff-format.log / mypy.log / unittest.log /
-  coverage.log（各步骤用 tee/重定向生成，失败时也保留输出）。
+  coverage.log（各步骤用重定向生成，失败时也保留输出）。
 
 输出：Markdown 摘要（表格 + 失败项日志尾部）。任一检查未通过时返回 1，让 job 失败。
 """

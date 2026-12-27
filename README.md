@@ -34,8 +34,8 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-2ea043">
 </p>
 
-> **说明**：本仓库发布的是构建产物，不是微软官方安装包。下载内容全部来自微软官方
-> `aka.ms` 渠道，全程 https + SHA256 校验；使用前需接受 Visual Studio 许可协议。
+> **说明**：本仓库发布的是构建产物，不是微软官方安装包。清单与组件均来自微软官方
+> `aka.ms` 渠道并经 https 获取，所有组件包逐个 SHA256 校验；使用前需接受 Visual Studio 许可协议。
 
 直接解析微软官方 `aka.ms` 通道清单，下载 MSVC 编译器与 Windows SDK，解包瘦身成绿色目录，
 生成 `setup_*.bat` 环境脚本，并可打包为压缩包分发。**无需安装 Visual Studio，无需管理员
@@ -51,7 +51,7 @@
 | **本地构建** | 自行选择 VS 通道 / 主机与目标架构 / MSVC 与 SDK 版本 | [见「快速开始」](#快速开始) |
 | **Nuitka 打包** | 发布图形界面本体（`dist/PortableMSVC.dist/`） | [见「打包为 exe」](#打包为-exe) |
 
-每种架构保留最近 3 个版本（更早的版本与 Release 会自动清理）；不足 3 个时对应行留空：
+每张表最多保留最近 3 个版本（更早的版本与 Release 会自动清理）；不足 3 个时对应行留空：
 
 <!-- releases-table:x64_x86:start -->
 **x64 + x86**
@@ -105,6 +105,9 @@
 3. 希望长期生效：执行 `setup_x64_install.bat`（写入当前用户环境变量，免管理员，重启 cmd / IDE 生效）
 4. 需要撤销：执行 `setup_x64_uninstall.bat`
 
+> 以上以 x64 目标为例；其他目标架构对应 `setup_x86.bat` / `setup_arm64.bat`（install / uninstall
+> 脚本同理），以压缩包内脚本与 Release 说明为准。
+
 ```bat
 D:\PortableMSVC\setup_x64.bat
 cl /EHsc hello.cpp && hello.exe
@@ -128,6 +131,10 @@ cmake -G Ninja -B build && cmake --build build
 PortableMSVC/                     # 仓库根
 ├── README.md                     # 中文说明（默认首页）
 ├── README.en.md                  # English README
+├── CHANGELOG.md                  # 更新日志（应用 / 界面变更）
+├── LICENSE                       # MIT 许可证
+├── .gitignore                    # 仓库根忽略规则（.venv / 静态检查缓存 / 便携配置）
+├── .gitattributes                # 换行与二进制文件属性
 ├── pyproject.toml                # 项目元数据：requires-python>=3.13 / 依赖 / dev 组
 ├── uv.lock                       # 依赖锁定（uv sync 生成，随仓库提交）
 ├── docs/                         # README 横幅（banner.png / banner-en.png）
@@ -144,7 +151,7 @@ PortableMSVC/                     # 仓库根
     │   │   ├── models.py       # 配置/结果/环境检查数据模型
     │   │   ├── manifest.py     # VS / Windows SDK 清单解析
     │   │   ├── downloader.py   # 流式下载 + 断点续传 + SHA256 校验
-    │   │   ├── extractor.py    # zip / msi / cab 解包（含 Zip Slip 防护）
+    │   │   ├── extractor.py    # zip 解包（含 Zip Slip 防护）、MSI 解包（引用的 CAB 由 msiexec 读取）、CAB 名扫描
     │   │   ├── environment.py  # 运行环境自检
     │   │   ├── packager.py     # 7z / tar / PowerShell 打包
     │   │   ├── readme.py       # README 下载表格生成（CI 发版后自动同步）
@@ -154,7 +161,7 @@ PortableMSVC/                     # 仓库根
     │   └── workers/            # QThread 后台任务
     ├── scripts/                # CI 脚本（check_update / build_headless / verify_toolchain /
     │                           #           update_readme_releases / ci_report）
-    ├── tests/                  # 回归测试（core 层仅标准库；UI / worker 冒烟测试缺 PySide6 时跳过）
+    ├── tests/                  # 回归测试与说明（tests/README.md；core 层仅标准库，UI / worker 冒烟缺 PySide6 时跳过）
     ├── .gitignore              # 运行产物忽略规则（仅作用于应用目录）
     ├── portable_msvc.ico       # 应用图标（窗口 / exe / 打包）
     └── build_nuitka.py         # Nuitka 一键打包脚本
@@ -204,8 +211,10 @@ python -m unittest tests.test_check_update tests.test_downloader tests.test_envi
 ```
 
 > 覆盖：MSI 中 CAB 名提取、下载校验重试、流水线备份/取消/进度、脚本渲染、打包子进程超时与取消、
-> 清单防御、zip 解包取消、README 表格同步。上述命令在 `.venv` 已同步的前提下可直接用
-> `python`；也可写成 `uv run python -m unittest ...`。
+> 清单防御、zip 解包取消、README 表格同步、日志落盘与轮转、环境检测、版本检测脚本、配置校验。
+> 上述命令建议使用仓库根 `.venv` 中的解释器（激活 `.venv`，或写完整路径如
+> `..\.venv\Scripts\python.exe`），也可写成 `uv run python -m unittest ...`。完整测试索引见
+> [tests/README.md](PortableMSVC/tests/README.md)。
 
 ## 打包为 exe
 
@@ -219,8 +228,9 @@ uv run python build_nuitka.py     # 完整打包；--clean 清理缓存后重打
 
 - **编译方式**：使用 Nuitka 把 Python 源码编译为机器码（非解释器打包），产物体积更小、
   性能更好、不易反编译；PySide6 插件自动收集 Qt 运行库
-- **编译前提**：需要一个可用的 C 编译器；本包为绿色版，不写注册表、不带 vswhere，
-  因此依赖 Visual Studio 安装信息的工具识别不到本包
+- **编译前提**：需要一个可用的 C 编译器；本包为绿色版，不写系统级注册表、不带 vswhere，
+  因此依赖 Visual Studio 安装信息的工具识别不到本包（仅当用户主动运行 `setup_<arch>_install.bat`
+  时才会写入当前用户环境变量 HKCU，可用对应 uninstall 脚本移除）
 - **附加内容**：图标 / 版本信息 / 主题样式已由 `build_nuitka.py` 自动带上
 - **更多参数**：见 `build_nuitka.py` 顶部注释（`--clean`、`--jobs`）
 
@@ -244,13 +254,17 @@ uv run python build_nuitka.py     # 完整打包；--clean 清理缓存后重打
   未通过时构建 job 不会启动；GUI / worker 冒烟用例在本地 `.venv` 跑
 - **发布**：每个架构组合发布一个独立 Release（只含归档，SHA-256 摘要由 GitHub 在附件旁直接展示），
   tag 带架构后缀，互不覆盖
-- **回写与清理**：全部构建结束后由收尾 job 统一写入双语 README 表格，并清理超过 3 个版本的
+- **回写与清理**：全部构建结束后由收尾 job 统一写入双语 README 表格，并清理超过最近 6 个的
   旧 Release（脚本同 tag 幂等，无变化不提交）
 
 Release tag 格式：`msvc-<MSVC完整版本>-<架构组合>`（如 `msvc-14.51.36231-x64_x86`、
-`msvc-14.51.36231-x64_arm64`）。发布成功后仅保留最近 **3 个版本 × 2 个组合 = 6** 个
-`msvc-*` Release，更旧的自动删除（连带 tag）；清理按 `msvc-*` Release 总数计算，手动构建
-非标准组合产生的 Release 同样计入这 6 个名额。
+`msvc-14.51.36231-x64_arm64`）。发布成功后仅保留最近发布的 **6 个** `msvc-*` Release
+（常规自动发布下等价于 3 个版本 × 2 个标准组合），更旧的自动删除（连带 tag）；清理按
+Release 创建时间倒序取前 6 个，手动构建非标准组合产生的 Release 同样计入这 6 个名额。
+
+> 手动构建非标准组合（如 `x64`、`arm64`、`x64,x86,arm64`）时，README 表格按是否含 `arm64`
+> 归入对应表（含 arm64 进 x64 + arm64 表，其余进 x64 + x86 表），行内「架构」列显示实际组合；
+> 因此标准组合的保留数量可能少于 3 个版本。
 
 手动触发（Actions → 每月 MSVC 便携版自动发布 → Run workflow）可指定：
 
@@ -259,7 +273,7 @@ Release tag 格式：`msvc-<MSVC完整版本>-<架构组合>`（如 `msvc-14.51.
 | `vs` | VS 通道：latest / 2026 / 2022 | latest |
 | `targets` | 目标架构组合：x64,x86 / x64 / arm64 / x64,arm64 / x64,x86,arm64 | x64,x86 |
 
-手动触发会忽略「是否有更新」的判断、强制构建（适用于更换架构组合或补发版本）。
+手动触发会忽略「是否有更新」的判断、强制构建所选组合（适用于更换架构组合或补发版本）；若同名 Release 已存在且附件校验通过，发布阶段会跳过重建（幂等）。
 
 首次部署：将仓库推送到 GitHub 后，在 Actions 页面手动触发一次。
 
@@ -268,8 +282,8 @@ Release tag 格式：`msvc-<MSVC完整版本>-<架构组合>`（如 `msvc-14.51.
 
 ## 许可与注意事项
 
-- **版本变更**：见 [CHANGELOG.md](CHANGELOG.md)
+- **版本变更**：应用 / 界面变更见 [CHANGELOG.md](CHANGELOG.md)，工具链构建包见 [Releases](../../releases)
 
 - **许可协议**：使用前需接受 Visual Studio 许可协议（界面内默认已勾选，可取消）
-- **来源与校验**：下载内容来自微软官方 aka.ms 渠道，全程 https + SHA256 校验
+- **来源与校验**：清单与组件来自微软官方 aka.ms 渠道并经 https 获取，所有组件包逐个 SHA256 校验
 - **许可类型**：本仓库代码以 [MIT](LICENSE) 协议开源
