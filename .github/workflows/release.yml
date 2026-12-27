@@ -127,9 +127,9 @@ jobs:
           ')
 
           case "$UPDATED" in
-            true)  status_text='`true`（需要构建）' ;;
-            false) status_text='`false`（无需构建）' ;;
-            error) status_text='`error`（检测失败）' ;;
+            true)  status_text="\`true\`（需要构建）" ;;
+            false) status_text="\`false\`（无需构建）" ;;
+            error) status_text="\`error\`（检测失败）" ;;
             *)     status_text="\`${UPDATED:-未知}\`" ;;
           esac
 
