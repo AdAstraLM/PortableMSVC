@@ -182,6 +182,7 @@ class MainWindowSmokeTest(unittest.TestCase):
             ok=True,
             msvc_dir=self.tmp,
             msvc_version="14.42",
+            msvc_full="14.42.34433",
             sdk_version="10.0.26100.0",
             archive=archive,
             setup_bats=[bat],
@@ -194,10 +195,53 @@ class MainWindowSmokeTest(unittest.TestCase):
         self.assertFalse(self.win.result_panel.isHidden())
         self.assertEqual(self.win.result_title.text(), "执行成功，工具链已就绪")
         detail = self.win.result_detail.text()
-        self.assertIn("14.42", detail)
+        self.assertIn("MSVC 版本：14.42.34433", detail)
         self.assertIn("10.0.26100.0", detail)
         self.assertIn("setup_x64.bat", detail)
         self.assertTrue(self.win.open_dir_btn.isEnabled())
+
+    def test_cancel_button_reenabled_for_next_run(self):
+        win = self.win
+        win._worker = mock.Mock()
+        win._set_running(True)
+        win._on_cancel()
+        self.assertFalse(win.cancel_btn.isEnabled())
+        win._worker = None
+        win._set_running(False)
+        win._set_running(True)
+        self.assertTrue(win.cancel_btn.isEnabled())
+
+    def test_result_title_style_updates_with_state(self):
+        from app.main import _load_stylesheet
+
+        app = QApplication.instance()
+        old_sheet = app.styleSheet()
+        app.setStyleSheet(_load_stylesheet())
+        try:
+            win = self.win
+            win._show_result(PipelineResult(ok=True), failed=False)
+            success = win.result_title.palette().color(win.result_title.foregroundRole()).name()
+            win._show_result(PipelineResult(ok=False, error="x"), failed=True)
+            failed = win.result_title.palette().color(win.result_title.foregroundRole()).name()
+            win._show_result(PipelineResult(ok=False, cancelled=True), cancelled=True)
+            cancelled = win.result_title.palette().color(win.result_title.foregroundRole()).name()
+            self.assertNotEqual(success, failed)
+            self.assertNotEqual(success, cancelled)
+            self.assertNotEqual(failed, cancelled)
+        finally:
+            app.setStyleSheet(old_sheet)
+
+    def test_close_waits_for_running_catalog_worker(self):
+        win = self.win
+        worker = mock.Mock()
+        worker.isRunning.return_value = True
+        win._catalog_worker = worker
+        self.assertFalse(win.close())
+        self.assertTrue(win._close_pending)
+        self.assertEqual(win.stage_label.text(), "正在结束版本拉取…")
+        worker.isRunning.return_value = False
+        win._on_catalog_finished()
+        self.assertFalse(win._close_pending)
 
     def test_failure_and_cancel_states(self):
         win = self.win
@@ -216,6 +260,15 @@ class MainWindowSmokeTest(unittest.TestCase):
         self.assertEqual(win.result_title.text(), "操作已取消")
         self.assertIn("已生成的不完整目录", win.result_detail.text())
         self.assertTrue(win.open_dir_btn.isEnabled())
+
+    def test_env_check_cancel_message(self):
+        win = self.win
+        win._running_check_only = True
+        win._on_cancelled(PipelineResult(ok=False, cancelled=True, error="环境检测已取消"))
+        self.assertEqual(win.result_title.text(), "环境检测已取消")
+        self.assertIn("未修改任何文件", win.result_detail.text())
+        self.assertNotIn("下载缓存", win.result_detail.text())
+        self.assertFalse(win.open_dir_btn.isEnabled())
 
     def test_failure_result_does_not_reuse_previous_success(self):
         win = self.win
@@ -291,6 +344,17 @@ class MainWindowSmokeTest(unittest.TestCase):
         m_warn.assert_called_once()
         self.assertEqual(m_warn.call_args.args[1], "输出目录不可用")
         self.assertIsNone(win._worker)
+        self.assertNotIn("output_dir", win._settings._data)
+
+    def test_invalid_config_not_saved(self):
+        win = self.win
+        win.output_edit.setText(str(self.tmp))
+        for check in win.target_checks.values():
+            check.setChecked(False)
+        with mock.patch("app.ui.main_window.QMessageBox.warning") as m_warn:
+            win._on_start()
+        m_warn.assert_called_once()
+        self.assertNotIn("targets", win._settings._data)
 
     def test_start_aborts_when_log_setup_fails(self):
         win = self.win

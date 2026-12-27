@@ -54,7 +54,7 @@ Two ways to use it: a PySide6 GUI for day-to-day packaging, and headless scripts
 | **Build locally** | Choose VS channel / host and target architectures / MSVC and SDK versions yourself | [See Development](#development) |
 | **Nuitka build** | Package the GUI itself (`dist/PortableMSVC.dist/`) | [See Packaging to exe](#packaging-to-exe) |
 
-Up to the latest three versions for each target architecture are listed below (older releases are
+Up to the latest three versions for each architecture combo are listed below (older releases are
 pruned automatically; rows are left blank when fewer versions exist):
 
 <!-- releases-table:x64_x86:start -->
@@ -189,7 +189,7 @@ PortableMSVC/                     # repository root
     │   └── workers/            # QThread background jobs
     ├── scripts/                # CI scripts (check_update / build_headless / verify_toolchain /
     │                           #             update_readme_releases / ci_report)
-    ├── tests/                  # regression tests and notes (tests/README.md; core is stdlib-only, UI / worker smoke tests skip without PySide6)
+    ├── tests/                  # regression tests and notes (tests/README.md; core uses only the stdlib, manifest falls back to certifi on certificate errors; UI / worker smoke tests skip without PySide6)
     ├── .gitignore              # run-artifact ignore rules (scoped to the app directory)
     ├── portable_msvc.ico       # app icon (window / exe / packaging)
     └── build_nuitka.py         # one-shot Nuitka packaging script
@@ -232,8 +232,8 @@ uv run python -m app.main     # uv finds the root pyproject.toml and .venv autom
 ```bash
 cd PortableMSVC                   # all commands below run in the app folder
 
-# full regression suite (core is stdlib-only; UI / worker smoke tests need PySide6
-# and skip automatically when it is missing)
+# full regression suite (core uses only the stdlib, manifest falls back to certifi on
+# certificate errors; UI / worker smoke tests need PySide6 and skip when missing)
 python -m unittest discover -s tests -q
 
 # all 14 modules
@@ -244,8 +244,9 @@ python -m unittest tests.test_check_update tests.test_ci_report tests.test_downl
                   tests.test_ui_smoke tests.test_worker_smoke -v
 ```
 
-> Coverage: CAB name extraction from MSI, download verification and retries, pipeline backup/cancel/progress,
-> script rendering, packager subprocess timeout and cancel, manifest hardening, zip extraction
+> Coverage: CAB name extraction from MSI, download verification/retries and certificate fallback,
+> pipeline backup/cancel/progress, script rendering, packager subprocess timeout and cancel, manifest
+> hardening, SDK version parsing/normalization/matching and dynamic major versions, zip extraction
 > cancellation, README table sync, log writing/rotation, environment checks, version-check script,
 > CI summary generation and config validation. Use the interpreter from the repository-root `.venv` (activate it, or call
 > `..\.venv\Scripts\python.exe`), or `uv run python ...`. See
@@ -341,7 +342,8 @@ scheduled run to build the missing one).
 
 > GitHub pauses scheduled workflows after 60 days without commits; trigger the workflow manually
 > and select the needed `targets` when that happens (the default builds only `x64,x86`; select
-> `x64,arm64` separately or wait for the next scheduled run to build it). The download tables in
+> `x64,arm64` separately or wait for the next scheduled run to build it). If the check reports no
+> update (`false`), enable `force_build` to build anyway. The download tables in
 > the Download and install section of both READMEs are synced by CI after each release (3 rows per
 > table, 6 in total) — no manual maintenance needed.
 

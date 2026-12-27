@@ -1,4 +1,4 @@
-"""CI 脚本：把刚发布的 Release 写进 README 顶部的「下载」表格。
+"""CI 脚本：把刚发布的 Release 写进 README「下载与安装」章节的表格。
 
 由 .github/workflows/release.yml 在发布成功后调用；按目标架构分表更新，
 写标记之间对应架构的表格，同 tag 重复执行结果不变，便于 CI 用 git diff

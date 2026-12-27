@@ -112,6 +112,7 @@ class RunFlowTest(unittest.TestCase):
         self.assertFalse(result.ok)
         self.assertIn("许可", result.error)
         self.assertEqual(p.calls, [], "未接受许可时不得开始下载")
+        self.catalog_cls.assert_not_called()
         m_pack.assert_not_called()
         self.assertTrue((old / "keep.txt").exists(), "许可未接受时不得搬走旧工具链目录")
         self.assertEqual(list(self.tmp.glob("PortableMSVC.bak-*")), [])
@@ -163,6 +164,27 @@ class RunFlowTest(unittest.TestCase):
         self.assertTrue(result.ok, result.error)
         self.assertIsNone(result.archive)
         m_pack.assert_not_called()
+
+    def test_cleanup_on_success_can_be_disabled(self):
+        """关闭清理开关时成功后应保留下载缓存（供后续自检失败重试复用）。"""
+        cfg = PipelineConfig(output_dir=self.tmp, targets=["x64"], pack=False)
+        p = _StubPipeline(cfg, cleanup_on_success=False)
+        result = p.run()
+        self.assertTrue(result.ok, result.error)
+        self.assertTrue(p.downloads_dir.is_dir(), "关闭清理开关时应保留下载缓存")
+
+    def test_msvc_full_populated_from_post_process(self):
+        """_post_process 返回的完整版本号应写入 PipelineResult.msvc_full。"""
+        cfg = PipelineConfig(output_dir=self.tmp, targets=["x64"], pack=False)
+
+        class _VersionStub(_StubPipeline):
+            def _post_process(self, msvc_ver):
+                self.calls.append("post")
+                return "14.42.34433"
+
+        result = _VersionStub(cfg).run()
+        self.assertTrue(result.ok, result.error)
+        self.assertEqual(result.msvc_full, "14.42.34433")
 
     def test_manifest_version_falls_back_when_package_missing(self):
         """清单包缺失时，清单组件版本回退到 resolve_msvc 返回的显示版本。"""

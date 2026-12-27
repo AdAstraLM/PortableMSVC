@@ -178,7 +178,18 @@ class VSCatalog:
         pkg = self.packages[pid][0] if self.packages.get(pid) else {}
         deps = pkg.get("dependencies") or {}
         dep_ids = list(deps) if isinstance(deps, dict) else list(deps)
-        for dep_id in dep_ids:
+
+        def _is_sdk_dep(dep_id) -> bool:
+            key = str(dep_id).lower()
+            dep_pkgs = self.packages.get(key) or []
+            dep_pkg = dep_pkgs[0] if dep_pkgs and isinstance(dep_pkgs[0], dict) else {}
+            dep_pkg_id = str(dep_pkg.get("id") or "").lower()
+            return "sdk" in key or "sdk" in dep_pkg_id
+
+        # 优先 SDK 依赖，避免无关依赖（如工具包）排在前面时把其版本误当 SDK 版本
+        ordered = [d for d in dep_ids if _is_sdk_dep(d)]
+        ordered += [d for d in dep_ids if not _is_sdk_dep(d)]
+        for dep_id in ordered:
             dep_pkgs = self.packages.get(str(dep_id).lower())
             dep_version = (dep_pkgs[0].get("version") or "") if dep_pkgs else ""
             parsed = parse_sdk_version(dep_version) if dep_version else None

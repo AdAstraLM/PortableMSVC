@@ -99,6 +99,10 @@ class MainWindow(QWidget):
         self._catalog_worker: CatalogWorker | None = None
         # 当前在途版本拉取的 (vs, preview) 上下文；切换通道/预览后置空以丢弃过期结果
         self._catalog_request: tuple[str, bool] | None = None
+        # 用户已在版本拉取进行中请求关闭窗口：等拉取线程结束后再真正关闭
+        self._close_pending = False
+        # 当前后台任务是否为环境检测（用于取消后的结果文案区分）
+        self._running_check_only = False
 
         # 配置持久化：优先程序同目录的 INI（便携），不可写时回退用户配置目录
         self._settings = QSettings(str(_settings_file()), QSettings.IniFormat)
@@ -580,6 +584,7 @@ class MainWindow(QWidget):
 
     def _reset_state(self):
         self._last_result = None
+        self._running_check_only = False
         self.result_panel.setVisible(False)
         self.progress_bar.setValue(0)
         self.stage_label.setText("就绪")
@@ -590,6 +595,7 @@ class MainWindow(QWidget):
         self.env_check_btn.setEnabled(True)
         self.start_btn.setEnabled(True)
         self.cancel_btn.setVisible(False)
+        self.cancel_btn.setEnabled(True)
 
     def _update_disk_label(self):
         free_gb = environment.disk_free_gb(Path(self.output_edit.text()))
@@ -630,9 +636,9 @@ class MainWindow(QWidget):
 
     def _on_env_check(self):
         cfg = self._collect_config()
-        self._save_config(cfg)
         if not self._prepare_log_file(cfg.output_dir):
             return
+        self._save_config(cfg)
         self._start_worker(cfg, check_only=True)
 
     # ------------------------------------------------------------------ 可用版本
@@ -654,7 +660,14 @@ class MainWindow(QWidget):
         self._catalog_worker.versions.connect(self._on_versions_ready)
         self._catalog_worker.failed.connect(self._on_versions_failed)
         self._catalog_worker.finished.connect(self._reset_fetch_button)
+        self._catalog_worker.finished.connect(self._on_catalog_finished)
         self._catalog_worker.start()
+
+    def _on_catalog_finished(self):
+        """版本拉取线程结束；若用户此前请求关闭窗口，此时完成关闭。"""
+        if self._close_pending:
+            self._close_pending = False
+            self.close()
 
     def _reset_fetch_button(self):
         self.fetch_versions_btn.setEnabled(True)
@@ -740,7 +753,6 @@ class MainWindow(QWidget):
 
     def _on_start(self):
         cfg = self._collect_config()
-        self._save_config(cfg)
 
         errors = cfg.validate()
         if errors:
@@ -767,6 +779,7 @@ class MainWindow(QWidget):
 
         if not self._prepare_log_file(cfg.output_dir):
             return
+        self._save_config(cfg)
         self._start_worker(cfg, check_only=False)
 
     def _on_cancel(self):
@@ -778,6 +791,7 @@ class MainWindow(QWidget):
     def _start_worker(self, cfg: PipelineConfig, check_only: bool):
         # 新一轮运行开始即丢弃上一次结果，避免失败/取消时复用旧目录与旧压缩包路径
         self._last_result = None
+        self._running_check_only = check_only
         self._set_running(True, check_only=check_only)
         self._worker = PipelineWorker(cfg, check_only=check_only)
         self._worker.progress.connect(self._on_progress)
@@ -794,6 +808,7 @@ class MainWindow(QWidget):
             w.setEnabled(not running)
         # 环境检测（check_only）同样可取消（检查项之间会检查取消状态）
         self.cancel_btn.setVisible(running)
+        self.cancel_btn.setEnabled(True)
         # 执行时配置区降噪：置灰并锁定，焦点让给进度与日志
         self.config_area.setEnabled(not running)
         if running:
@@ -844,7 +859,7 @@ class MainWindow(QWidget):
         if not result.error:
             result.error = "操作已取消"
         self.stage_label.setText("已取消")
-        self._show_result(result, cancelled=True)
+        self._show_result(result, cancelled=True, check_only=self._running_check_only)
 
     def _on_failed(self, result: PipelineResult):
         self._last_result = result
@@ -852,27 +867,43 @@ class MainWindow(QWidget):
         self.stage_label.setText("失败")
         self._show_result(result, failed=True)
 
-    def _show_result(self, result: PipelineResult, failed: bool = False, cancelled: bool = False):
+    @staticmethod
+    def _repolish(widget):
+        """objectName 变化后强制刷新 Qt 样式表。"""
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+
+    def _show_result(
+        self,
+        result: PipelineResult,
+        failed: bool = False,
+        cancelled: bool = False,
+        check_only: bool = False,
+    ):
         panel = self.result_panel
         panel.setObjectName(
             "resultPanelCancelled"
             if cancelled
             else ("resultPanelError" if failed else "resultPanel")
         )
-        panel.style().unpolish(panel)
-        panel.style().polish(panel)
+        self._repolish(panel)
 
         if cancelled:
             self.result_title.setObjectName("resultTitleCancelled")
-            self.result_title.setText("操作已取消")
-            detail = (
-                "已中止执行。已完成的下载缓存已保留（重新执行时会自动复用），"
-                "部分解包产物可能残留，可在确认后手动清理并重新开始。"
-            )
-            if result.msvc_dir and result.msvc_dir.exists():
-                detail += f"\n已生成的不完整目录：{result.msvc_dir}"
-            self.result_detail.setText(detail)
-            self.open_dir_btn.setEnabled(bool(result.msvc_dir and result.msvc_dir.exists()))
+            if check_only:
+                self.result_title.setText("环境检测已取消")
+                self.result_detail.setText("环境检测已取消，未修改任何文件。")
+                self.open_dir_btn.setEnabled(False)
+            else:
+                self.result_title.setText("操作已取消")
+                detail = (
+                    "已中止执行。已完成的下载缓存已保留（重新执行时会自动复用），"
+                    "部分解包产物可能残留，可在确认后手动清理并重新开始。"
+                )
+                if result.msvc_dir and result.msvc_dir.exists():
+                    detail += f"\n已生成的不完整目录：{result.msvc_dir}"
+                self.result_detail.setText(detail)
+                self.open_dir_btn.setEnabled(bool(result.msvc_dir and result.msvc_dir.exists()))
         elif failed:
             self.result_title.setObjectName("resultTitleError")
             self.result_title.setText("执行失败")
@@ -884,7 +915,10 @@ class MainWindow(QWidget):
         else:
             self.result_title.setObjectName("resultTitle")
             self.result_title.setText("执行成功，工具链已就绪")
-            parts = [f"MSVC 版本：{result.msvc_version}", f"Windows SDK：{result.sdk_version}"]
+            parts = [
+                f"MSVC 版本：{result.msvc_full or result.msvc_version}",
+                f"Windows SDK：{result.sdk_version}",
+            ]
             if result.archive:
                 parts.append(f"压缩包：{result.archive}")
             if result.msvc_dir:
@@ -894,6 +928,7 @@ class MainWindow(QWidget):
             self.result_detail.setText("\n".join(parts))
             self.open_dir_btn.setEnabled(True)
 
+        self._repolish(self.result_title)
         panel.setVisible(True)
 
     def _on_open_dir(self):
@@ -921,8 +956,13 @@ class MainWindow(QWidget):
     # ------------------------------------------------------------------ 关闭
     def closeEvent(self, event):
         if self._catalog_worker is not None and self._catalog_worker.isRunning():
-            # 版本拉取是一次短暂网络请求，直接等它收尾，避免 QThread 运行中被销毁
-            self._catalog_worker.wait(3000)
+            # 版本拉取可能因网络重试持续较久；QThread 运行中被销毁会触发 Qt
+            # 致命错误，因此先忽略关闭请求，等 finished 信号到达后再关闭窗口。
+            self._close_pending = True
+            self.stage_label.setText("正在结束版本拉取…")
+            event.ignore()
+            return
+        self._close_pending = False
         if self._worker is not None and self._worker.isRunning():
             self._worker.cancel()
             if not self._worker.wait(3000):
@@ -944,10 +984,9 @@ class MainWindow(QWidget):
                 if box.clickedButton() is wait_btn:
                     event.ignore()
                     return
-                # 用户选择强制退出：先请求中断并等待，仍卡死则终止线程。
+                # 用户选择强制退出：取消请求已发出，再等待片刻，仍卡死则终止线程。
                 # 注意：terminate() 不执行线程清理代码，可能留下子进程与半成品，
                 # 已在提示文案中明确告知。
-                self._worker.requestInterruption()
                 if not self._worker.wait(2000):
                     self._worker.terminate()
                     self._worker.wait(5000)

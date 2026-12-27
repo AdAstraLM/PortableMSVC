@@ -5,7 +5,10 @@ from __future__ import annotations
 import hashlib
 import http.client
 import io
+import ssl
+import sys
 import tempfile
+import types
 import unittest
 import urllib.error
 from pathlib import Path
@@ -343,6 +346,47 @@ class CancelAndResumeTest(unittest.TestCase):
             with mock.patch("app.core.downloader.urllib.request.urlopen", return_value=ctx):
                 download_to_file("https://x/f.bin", dest, sha, on_progress=progress.append)
         self.assertEqual(progress, [100.0], f"总量应取自 Content-Range: {progress}")
+
+
+class CertFallbackTest(unittest.TestCase):
+    """证书校验失败时与清单拉取一致：尝试用 certifi 根证书重试一次。"""
+
+    def test_cert_error_retries_with_certifi_context(self):
+        good = b"cert-ok"
+        sha = hashlib.sha256(good).hexdigest()
+        fake_certifi = types.SimpleNamespace(where=lambda: "ca.pem")
+        sentinel = object()
+        responses = [urllib.error.URLError(ssl.SSLCertVerificationError("bad cert")), _Ctx(good)]
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "f.bin"
+            with (
+                mock.patch.dict(sys.modules, {"certifi": fake_certifi}),
+                mock.patch(
+                    "app.core.downloader.ssl.create_default_context", return_value=sentinel
+                ) as m_ctx,
+                mock.patch(
+                    "app.core.downloader.urllib.request.urlopen", side_effect=responses
+                ) as uo,
+            ):
+                path = download_to_file("https://x/f.bin", dest, sha)
+            self.assertEqual(path, dest)
+            self.assertEqual(dest.read_bytes(), good)
+            m_ctx.assert_called_once_with(cafile="ca.pem")
+            self.assertIs(uo.call_args.kwargs["context"], sentinel)
+
+    def test_cert_error_without_certifi_raises_clear_error(self):
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "f.bin"
+            with (
+                mock.patch.dict(sys.modules, {"certifi": None}),
+                mock.patch(
+                    "app.core.downloader.urllib.request.urlopen",
+                    side_effect=urllib.error.URLError(ssl.SSLCertVerificationError("bad cert")),
+                ),
+            ):
+                with self.assertRaises(DownloadError) as ctx:
+                    download_to_file("https://x/f.bin", dest, "a" * 64)
+        self.assertIn("certifi", str(ctx.exception))
 
 
 class CacheResumeEdgeTest(unittest.TestCase):

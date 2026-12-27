@@ -185,17 +185,20 @@ exit /b 1
 _PS_INSTALL = r"""$t=$env:_MSVC_ROOT;$arch='__TARGET__';$h='__HOST__';$vc='VC\Tools\MSVC\__MSVCV__';$sdk='Windows Kits\__SDKMAJOR__\bin\__SDKV__';$inc='Windows Kits\__SDKMAJOR__\Include\__SDKV__';$lib='Windows Kits\__SDKMAJOR__\Lib\__SDKV__';$paths=@(($t+$vc+'\bin\Host'+$h+'\'+$arch),($t+$sdk+'\'+$h),($t+$sdk+'\'+$h+'\ucrt')__EXTRA_PATHS__);$includes=@(($t+$vc+'\include'),($t+$inc+'\ucrt'),($t+$inc+'\shared'),($t+$inc+'\um'),($t+$inc+'\winrt'),($t+$inc+'\cppwinrt'));$libs=@(($t+$vc+'\lib\'+$arch),($t+$lib+'\ucrt\'+$arch),($t+$lib+'\um\'+$arch));$reg=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment',$true);function Add-EnvPath($n,$items){$cur=$reg.GetValue($n,'',[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames);if($cur -isnot [string]){$cur=''};$parts=@();foreach($p in ($cur -split ';')){if($p){$parts+=$p}};foreach($p in $items){if($parts -notcontains $p){$parts+=$p}};$reg.SetValue($n,($parts -join ';'),[Microsoft.Win32.RegistryValueKind]::ExpandString)};function Set-EnvValue($n,$val){$reg.SetValue($n,$val,[Microsoft.Win32.RegistryValueKind]::String)};Add-EnvPath 'PATH' $paths;Add-EnvPath 'INCLUDE' $includes;Add-EnvPath 'LIB' $libs;Set-EnvValue 'WindowsSDKVersion' ('__SDKV__\');Set-EnvValue 'VCToolsVersion' '__MSVCV__';Set-EnvValue 'VCToolsInstallDir' ($t+$vc+'\');Set-EnvValue 'WindowsSdkBinPath' ($t+'Windows Kits\__SDKMAJOR__\bin\');__EXTRA_ENV__$reg.Close();$s='[DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,IntPtr wParam,string lParam,uint fuFlags,uint uTimeout,out IntPtr lpdwResult);';$t=Add-Type -MemberDefinition $s -Name WinAPI -Namespace Native -PassThru;$null=$t::SendMessageTimeout([IntPtr]0xffff,0x001A,[IntPtr]::Zero,'Environment',0x0002,3000,[ref]([IntPtr]::Zero))"""
 
 # PowerShell：从用户环境变量中移除本工具链相关条目
-# - PATH/INCLUDE/LIB/VCToolsInstallDir/WindowsSdkBinPath：按“工具链根 + 包内已知子路径”
-#   精确匹配（VC\ / Windows Kits\ / Common7\ / vcpkg-cache）。不用通配符前缀匹配，
-#   因为路径里的 [ ] * ? 会被 -like 当成通配符（MSVC[1] 删不掉、MSVC1 被误删）；
-#   也不用“根目录前缀”，否则解压到盘符根或共享目录会误删同目录下其它工具的条目。
+# - PATH/INCLUDE/LIB：按“工具链根 + 包内已知子路径”精确匹配（VC\ / Windows Kits\ /
+#   Common7\ / vcpkg-cache）。不用通配符前缀匹配，因为路径里的 [ ] * ? 会被 -like
+#   当成通配符（MSVC[1] 删不掉、MSVC1 被误删）；也不用“根目录前缀”，否则解压到盘符根
+#   或共享目录会误删同目录下其它工具的条目。
 #   注意过滤后若变量为空，写入空字符串而非 DeleteValue —— 直接删除 PATH 变量
-#   会让系统命令在新进程里不可用，属环境级事故，必须防御。
+#   会让系统命令在新进程里不可用，属环境级事故，必须防御；变量原本不存在时直接跳过，
+#   不创建空值。
+# - VCToolsInstallDir / WindowsSdkBinPath：安装脚本写入的是单一路径，按精确值匹配后删除，
+#   避免卸载后残留空值。
 # - WindowsSDKVersion / VCToolsVersion：精确匹配本工具链写入的值才删除 —— 这两个
 #   变量可能被其它 Visual Studio 安装使用；且空字符串值会让 Nuitka 解析版本号崩溃
 #   （int('')），因此不能留空值，必须干净删除（版本型变量非系统必需，DeleteValue 安全）。
 # 末尾广播 WM_SETTINGCHANGE，让资源管理器立即刷新环境缓存，无需重启系统。
-_PS_UNINSTALL = r"""$t=$env:_MSVC_ROOT;$subs=@('VC\','Windows Kits\','Common7\','vcpkg-cache');$reg=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment',$true);function Remove-EnvPath($n){$cur=$reg.GetValue($n,'',[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames);if($cur -isnot [string]){return};$parts=@();foreach($p in ($cur -split ';')){if(-not $p){continue};$ours=$false;foreach($s in $subs){if($p.StartsWith($t+$s,[System.StringComparison]::OrdinalIgnoreCase)){$ours=$true;break}};if(-not $ours){$parts+=$p}};$reg.SetValue($n,($parts -join ';'),[Microsoft.Win32.RegistryValueKind]::ExpandString)};function Remove-EnvValue($n,$val){$cur=$reg.GetValue($n,'',[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames);if($cur -eq $val){$reg.DeleteValue($n)}};Remove-EnvPath 'PATH';Remove-EnvPath 'INCLUDE';Remove-EnvPath 'LIB';Remove-EnvPath 'VCToolsInstallDir';Remove-EnvPath 'WindowsSdkBinPath';Remove-EnvValue 'WindowsSDKVersion' ('__SDKV__\');Remove-EnvValue 'VCToolsVersion' '__MSVCV__';__EXTRA_UNINSTALL__$reg.Close();$s='[DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,IntPtr wParam,string lParam,uint fuFlags,uint uTimeout,out IntPtr lpdwResult);';$t=Add-Type -MemberDefinition $s -Name WinAPI -Namespace Native -PassThru;$null=$t::SendMessageTimeout([IntPtr]0xffff,0x001A,[IntPtr]::Zero,'Environment',0x0002,3000,[ref]([IntPtr]::Zero))"""
+_PS_UNINSTALL = r"""$t=$env:_MSVC_ROOT;$vc='VC\Tools\MSVC\__MSVCV__';$sdkv='__SDKV__';$major=$sdkv.Split('.')[0];$subs=@('VC\','Windows Kits\','Common7\','vcpkg-cache');$reg=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment',$true);function Remove-EnvPath($n){$cur=$reg.GetValue($n,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames);if($cur -isnot [string]){return};$parts=@();foreach($p in ($cur -split ';')){if(-not $p){continue};$ours=$false;foreach($s in $subs){if($p.StartsWith($t+$s,[System.StringComparison]::OrdinalIgnoreCase)){$ours=$true;break}};if(-not $ours){$parts+=$p}};$reg.SetValue($n,($parts -join ';'),[Microsoft.Win32.RegistryValueKind]::ExpandString)};function Remove-EnvValue($n,$val){$cur=$reg.GetValue($n,'',[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames);if($cur -eq $val){$reg.DeleteValue($n)}};Remove-EnvPath 'PATH';Remove-EnvPath 'INCLUDE';Remove-EnvPath 'LIB';Remove-EnvValue 'VCToolsInstallDir' ($t+$vc+'\');Remove-EnvValue 'WindowsSdkBinPath' ($t+'Windows Kits\'+$major+'\bin\');Remove-EnvValue 'WindowsSDKVersion' ('__SDKV__\');Remove-EnvValue 'VCToolsVersion' '__MSVCV__';__EXTRA_UNINSTALL__$reg.Close();$s='[DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr hWnd,uint Msg,IntPtr wParam,string lParam,uint fuFlags,uint uTimeout,out IntPtr lpdwResult);';$t=Add-Type -MemberDefinition $s -Name WinAPI -Namespace Native -PassThru;$null=$t::SendMessageTimeout([IntPtr]0xffff,0x001A,[IntPtr]::Zero,'Environment',0x0002,3000,[ref]([IntPtr]::Zero))"""
 
 
 def _ps_encoded(cmd: str) -> str:
@@ -382,11 +385,13 @@ class Pipeline:
         on_log: Optional[LogCallback] = None,
         on_progress: Optional[ProgressCallback] = None,
         is_cancelled: Optional[CancelCheck] = None,
+        cleanup_on_success: bool = True,
     ):
         self.cfg = cfg
         self.on_log = on_log or (lambda msg: None)
         self.on_progress = on_progress or (lambda pct: None)
         self.is_cancelled = is_cancelled or (lambda: False)
+        self.cleanup_on_success = cleanup_on_success
 
         self.output_dir = Path(cfg.output_dir).resolve()
         self.msvc_dir = self.output_dir / TOOLCHAIN_DIR_NAME
@@ -479,6 +484,10 @@ class Pipeline:
             result.error = "；".join(errors)
             return result
 
+        if not self.cfg.accept_license:
+            result.error = "未接受 Visual Studio 许可协议，已中止"
+            return result
+
         try:
             self._stage("解析 VS / Windows SDK 清单")
             self._progress(2)
@@ -491,11 +500,7 @@ class Pipeline:
             self.sdk_version = sdk_version
             self.on_log(f"选定 MSVC v{msvc_ver} / Windows SDK v{result.sdk_version}")
 
-            if not self.cfg.accept_license:
-                result.error = "未接受 Visual Studio 许可协议，已中止"
-                return result
-
-            # 清单解析与许可校验通过后才动输出目录：此前任何失败都不应搬走
+            # 清单解析通过后才动输出目录：此前任何失败都不应搬走
             # 用户已有的工具链目录（否则多次失败还可能把旧备份轮转清掉）。
             self.output_dir.mkdir(parents=True, exist_ok=True)
             self.downloads_dir.mkdir(parents=True, exist_ok=True)
@@ -503,7 +508,7 @@ class Pipeline:
 
             self._download_msvc(catalog, msvc_ver)
             self._download_sdk(catalog, sdk_pid)
-            self._post_process(msvc_ver)  # 整理瘦身：进度 86-90
+            result.msvc_full = self._post_process(msvc_ver) or ""  # 整理瘦身：进度 86-90
             self._write_setup_bats(msvc_ver, result)
             self._progress(92)  # 环境脚本生成完毕
 
@@ -524,9 +529,11 @@ class Pipeline:
             self._progress(100)
             self.on_log("全部完成！")
             result.ok = True
-            # 清理下载缓存（zip/msi/cab），避免残留 1~3GB 临时文件
-            self.on_log("清理下载缓存…")
-            self.cleanup_downloads()
+            # 清理下载缓存（zip/msi/cab），避免残留 1~3GB 临时文件；
+            # 调用方需要后续自检（如 --verify）时可关闭，待自检通过后自行清理
+            if self.cleanup_on_success:
+                self.on_log("清理下载缓存…")
+                self.cleanup_downloads()
             return result
         except CancelledError as exc:
             result.cancelled = True
@@ -813,7 +820,7 @@ class Pipeline:
             extract_zip_contents(path, self.msvc_dir, is_cancelled=self.is_cancelled)
 
     # ------------------------------------------------------------------ 整理瘦身
-    def _post_process(self, msvc_ver: str):
+    def _post_process(self, msvc_ver: str) -> str:
         self._stage("整理与瘦身")
         host = self.cfg.host
 
@@ -914,6 +921,7 @@ class Pipeline:
         )
         (build / "vcvars64.bat").touch()
         _tick()
+        return msvcv
 
     # ------------------------------------------------------------------ 环境脚本
     def _write_setup_bats(self, msvc_ver: str, result: PipelineResult):

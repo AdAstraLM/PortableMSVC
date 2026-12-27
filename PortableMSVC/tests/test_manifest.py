@@ -70,6 +70,26 @@ class CollectVersionsDefensiveTest(unittest.TestCase):
         obj._collect_versions()
         self.assertIn("11.0.30000.0", obj.sdk_versions)
 
+    def test_sdk_dependency_preferred_over_unrelated_version(self):
+        """无关依赖排在 SDK 依赖之前时，不得把无关依赖版本误当 SDK 版本。"""
+        obj = self._catalog(
+            {
+                "microsoft.visualstudio.component.windows12sdk.30000": [
+                    {
+                        "dependencies": {
+                            "microsoft.vc.14.42.tools.hostx64.targetx64.base": "14.42.34433",
+                            "win12sdk_11.0.30000": "11.0.30000.5",
+                        }
+                    }
+                ],
+                "microsoft.vc.14.42.tools.hostx64.targetx64.base": [{"version": "14.42.34433.0"}],
+                "win12sdk_11.0.30000": [{"version": "11.0.30000.5"}],
+            }
+        )
+        obj._collect_versions()
+        self.assertIn("11.0.30000.0", obj.sdk_versions)
+        self.assertNotIn("14.42.34433.0", obj.sdk_versions)
+
     def test_unknown_future_sdk_without_metadata_skipped(self):
         """无依赖元数据且非历史 windows10/11 前缀时跳过，避免写入错误主版本。"""
         obj = self._catalog({"microsoft.visualstudio.component.windows12sdk.30000": [{}]})

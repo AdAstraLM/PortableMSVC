@@ -285,7 +285,7 @@ jobs:
           # 环境脚本按目标架构命名（setup_<arch>.bat / setup_<arch>_install.bat），
           # 不能写死 x64：手动构建单个 arm64 组合时包里并没有 setup_x64.bat
           $targetsList = $combo -split ','
-          # 架构组合对外统一显示为 "x64 + x86"（与 README 下载表格表头一致）；
+          # 架构组合对外统一显示为 "x64 + x86"（与 README 下载表格标题/标签一致）；
           # "x64,x86" 只是 workflow matrix 的传参格式，不暴露给用户
           $comboText = ($targetsList -join " + ")
           $sessionBats = ($targetsList | ForEach-Object { "setup_$_.bat" }) -join " / "

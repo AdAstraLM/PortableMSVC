@@ -165,7 +165,7 @@ PortableMSVC/                     # 仓库根
     │   └── workers/            # QThread 后台任务
     ├── scripts/                # CI 脚本（check_update / build_headless / verify_toolchain /
     │                           #           update_readme_releases / ci_report）
-    ├── tests/                  # 回归测试与说明（tests/README.md；core 层仅标准库，UI / worker 冒烟缺 PySide6 时跳过）
+    ├── tests/                  # 回归测试与说明（tests/README.md；core 层仅依赖标准库，manifest 证书校验失败时按需使用 certifi；UI / worker 冒烟缺 PySide6 时跳过）
     ├── .gitignore              # 运行产物忽略规则（仅作用于应用目录）
     ├── portable_msvc.ico       # 应用图标（窗口 / exe / 打包）
     └── build_nuitka.py         # Nuitka 一键打包脚本
@@ -204,7 +204,8 @@ uv run python -m app.main     # uv 会自动定位根目录的 pyproject 与 .ve
 ```bash
 cd PortableMSVC                   # 以下命令在应用目录执行
 
-# 全部回归测试（core 层仅标准库；UI / worker 冒烟测试需 PySide6，缺失时自动跳过）
+# 全部回归测试（core 层仅依赖标准库，manifest 证书校验失败时按需使用 certifi；
+# UI / worker 冒烟测试需 PySide6，缺失时自动跳过）
 python -m unittest discover -s tests -q
 
 # 指定模块（全部 14 个）
@@ -215,9 +216,9 @@ python -m unittest tests.test_check_update tests.test_ci_report tests.test_downl
                   tests.test_ui_smoke tests.test_worker_smoke -v
 ```
 
-> 覆盖：MSI 中 CAB 名提取、下载校验重试、流水线备份/取消/进度、脚本渲染、打包子进程超时与取消、
-> 清单防御、zip 解包取消、README 表格同步、日志落盘与轮转、环境检测、版本检测脚本、
-> CI 摘要生成、配置校验。
+> 覆盖：MSI 中 CAB 名提取、下载校验重试与证书回退、流水线备份/取消/进度、脚本渲染、打包子进程超时与取消、
+> 清单防御、SDK 版本解析/规范化/匹配与动态主版本、zip 解包取消、README 表格同步、日志落盘与轮转、环境检测、
+> 版本检测脚本、CI 摘要生成、配置校验。
 > 上述命令建议使用仓库根 `.venv` 中的解释器（激活 `.venv`，或写完整路径如
 > `..\.venv\Scripts\python.exe`），也可写成 `uv run python -m unittest ...`。完整测试索引见
 > [tests/README.md](PortableMSVC/tests/README.md)。
@@ -286,7 +287,7 @@ Release 创建时间倒序取前 6 个，手动构建非标准组合产生的 Re
 
 首次部署：将仓库推送到 GitHub 后，在 Actions 页面手动触发。手动触发只构建所选 `targets` 组合（默认 `x64,x86`）；需要同时发布两个标准组合时，分别选择 `x64,x86` 与 `x64,arm64` 各触发一次（另一个组合也可等下次定时任务自动补建）。
 
-> 注意：GitHub 对 60 天无提交的仓库会暂停 schedule 触发，届时手动触发并按需选择 `targets`（默认只构建 `x64,x86`；`x64,arm64` 需另选一次，或等下次定时任务补建）。
+> 注意：GitHub 对 60 天无提交的仓库会暂停 schedule 触发，届时手动触发并按需选择 `targets`（默认只构建 `x64,x86`；`x64,arm64` 需另选一次，或等下次定时任务补建）。若检测结果为无更新（`false`），手动触发仍需勾选 `force_build` 才会强制构建。
 > 「下载与安装」章节的表格由 CI 在发版后自动同步（每张表保留最近 3 行，共 6 行），无需手工维护。
 
 ## 许可与注意事项

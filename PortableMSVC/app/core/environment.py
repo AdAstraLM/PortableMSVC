@@ -18,11 +18,16 @@ WARN_FREE_BYTES = 12 * 1024**3
 
 
 def disk_free_bytes(path: Path) -> int | None:
-    """返回路径所在磁盘剩余字节数；不可用返回 None。"""
-    try:
-        return shutil.disk_usage(path).free
-    except OSError:
-        return None
+    """返回路径所在磁盘剩余字节数；路径不存在时回溯到最近存在的父目录；不可用返回 None。"""
+    current = Path(path)
+    while True:
+        try:
+            return shutil.disk_usage(current).free
+        except OSError:
+            parent = current.parent
+            if parent == current:
+                return None
+            current = parent
 
 
 def disk_free_gb(path: Path) -> float | None:

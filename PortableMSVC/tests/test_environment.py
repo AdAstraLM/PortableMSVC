@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
@@ -23,6 +24,14 @@ class DiskFreeTest(unittest.TestCase):
     def test_oserror_returns_none(self):
         with mock.patch("app.core.environment.shutil.disk_usage", side_effect=OSError("no disk")):
             self.assertIsNone(environment.disk_free_gb(Path(".")))
+
+    def test_nonexistent_path_uses_existing_parent(self):
+        with tempfile.TemporaryDirectory() as td:
+            missing = Path(td) / "not" / "yet" / "exists"
+            self.assertEqual(
+                environment.disk_free_bytes(missing),
+                environment.disk_free_bytes(Path(td)),
+            )
 
     def test_disk_free_bytes_exact(self):
         """P3-2：字节级 API 直接返回 disk_usage().free，无浮点换算。"""

@@ -116,7 +116,9 @@ def main() -> int:
         f"[build] 开始构建: VS={cfg.vs} host={cfg.host} targets={cfg.targets} "
         f"level={cfg.pack_level} output={cfg.output_dir}"
     )
-    result = Pipeline(cfg, on_log=log).run()
+    # --verify 时先保留下载缓存：自检失败可直接复用缓存重试，自检并打包成功后再清理
+    pipeline = Pipeline(cfg, on_log=log, cleanup_on_success=not args.verify)
+    result = pipeline.run()
 
     if not result.ok:
         print(f"[build] 构建失败: {result.error}", file=sys.stderr)
@@ -135,18 +137,33 @@ def main() -> int:
             print(f"[build] 产物自检失败: {exc}", file=sys.stderr)
             return 1
         log("产物自检通过，开始打包…")
-        result.archive = pack_dir(msvc_dir, result.output_dir, log=log, level=cfg.pack_level)
+        last_pct = [-1]
+
+        def _pack_progress(pct: int):
+            if pct == 100 or pct - last_pct[0] >= 10:
+                last_pct[0] = pct
+                log(f"打包进度: {pct}%")
+
+        result.archive = pack_dir(
+            msvc_dir,
+            result.output_dir,
+            log=log,
+            level=cfg.pack_level,
+            on_progress=_pack_progress,
+        )
 
     if result.archive is None:
         print("[build] 流水线未生成归档（pack 未开启？）", file=sys.stderr)
         return 1
 
-    # 完整版本号取自 MSVC 版本目录名（含 build 号），而非两段显示版本
-    try:
-        msvc_full = Pipeline._pick_version_dir(msvc_dir / "VC/Tools/MSVC", "MSVC 工具")
-    except RuntimeError as exc:
-        print(f"[build] 解析 MSVC 版本目录失败: {exc}", file=sys.stderr)
-        return 1
+    # 完整版本号优先取流水线从 MSVC 版本目录名解析的结果（含 build 号）
+    msvc_full = result.msvc_full
+    if not msvc_full:
+        try:
+            msvc_full = Pipeline._pick_version_dir(msvc_dir / "VC/Tools/MSVC", "MSVC 工具")
+        except RuntimeError as exc:
+            print(f"[build] 解析 MSVC 版本目录失败: {exc}", file=sys.stderr)
+            return 1
 
     # 按「版本号 + 架构组合」重命名归档，保留扩展名（.7z / .zip）；
     # 组合后缀与 Release tag 一致（x64,x86 → x64_x86），避免同一版本的两个包同名
@@ -154,6 +171,9 @@ def main() -> int:
     renamed = result.archive.with_name(f"PortableMSVC-{msvc_full}-{slug}{result.archive.suffix}")
     result.archive.replace(renamed)
     print(f"[build] 归档已重命名: {renamed}")
+    if args.verify:
+        log("清理下载缓存…")
+        pipeline.cleanup_downloads()
 
     print(f"[build] 完成: MSVC v{msvc_full} / SDK v{result.sdk_version}")
     # 输出绝对路径（正斜杠），后续 step 的工作目录可能不同

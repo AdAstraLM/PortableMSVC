@@ -61,7 +61,7 @@ class PipelineConfig:
                     f"输出目录路径过长（{len(resolved)} 字符，建议不超过 "
                     f"{MAX_OUTPUT_PATH_CHARS} 字符），MSVC / vcpkg 的深层文件可能无法解压"
                 )
-        if not 1 <= self.pack_level <= 9:
+        if self.pack and not 1 <= self.pack_level <= 9:
             errors.append(f"压缩级别必须在 1-9 之间: {self.pack_level}")
         return errors
 
@@ -76,6 +76,7 @@ class PipelineResult:
     output_dir: Path = Path(".")
     msvc_dir: Path | None = None  # 生成的工具链目录
     msvc_version: str = ""
+    msvc_full: str = ""  # 包内实际工具链完整版本（如 14.52.37025，与目录名 / Release 一致）
     manifest_version: str = ""  # 清单组件版本（如 14.52.37032，可能与包内工具链版本不同）
     sdk_version: str = ""
     archive: Path | None = None  # 打包产物（未打包时为 None）

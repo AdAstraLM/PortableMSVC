@@ -35,6 +35,10 @@ class ValidateTest(unittest.TestCase):
         errors = PipelineConfig(output_dir=Path(" ")).validate()
         self.assertIn("输出目录不能为空", errors)
 
+    def test_pack_level_ignored_when_pack_disabled(self):
+        cfg = PipelineConfig(output_dir=Path("."), pack=False, pack_level=0)
+        self.assertEqual(cfg.validate(), [])
+
     def test_output_path_too_long(self):
         errors = PipelineConfig(output_dir=Path("a" * 200)).validate()
         self.assertTrue(any("路径过长" in e for e in errors), errors)

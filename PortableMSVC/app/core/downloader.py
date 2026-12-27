@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import http.client
+import ssl
 import time
 import urllib.error
 import urllib.request
@@ -63,6 +64,15 @@ def _can_resume(res, start: int) -> bool:
     return getattr(res, "status", 200) == 206
 
 
+def _certifi_context() -> ssl.SSLContext | None:
+    """用 certifi 根证书构造 SSLContext；未安装 certifi 时返回 None。"""
+    try:
+        import certifi
+    except ModuleNotFoundError:
+        return None
+    return ssl.create_default_context(cafile=certifi.where())
+
+
 def download_to_file(
     url: str,
     dest: Path,
@@ -98,6 +108,8 @@ def download_to_file(
         except OSError:
             start = 0
 
+    active_ssl_context = ssl_context
+    cert_fallback_tried = False
     for attempt in range(MAX_RETRIES + 1):
         if is_cancelled and is_cancelled():
             part.unlink(missing_ok=True)
@@ -105,7 +117,7 @@ def download_to_file(
 
         try:
             req = _request(url, start)
-            with urllib.request.urlopen(req, context=ssl_context, timeout=60.0) as res:
+            with urllib.request.urlopen(req, context=active_ssl_context, timeout=60.0) as res:
                 resumed = _can_resume(res, start)
                 if not resumed:
                     # 服务器不支持 Range：从头开始
@@ -157,6 +169,23 @@ def download_to_file(
             part.replace(dest)
             return dest
         except (urllib.error.URLError, http.client.HTTPException, ConnectionError) as err:
+            # 证书校验失败：与清单拉取保持一致，尝试用 certifi 根证书重试一次
+            cause = err.args[0] if isinstance(err, urllib.error.URLError) and err.args else None
+            if (
+                not cert_fallback_tried
+                and active_ssl_context is None
+                and isinstance(cause, ssl.SSLCertVerificationError)
+            ):
+                cert_fallback_tried = True
+                ctx = _certifi_context()
+                if ctx is None:
+                    part.unlink(missing_ok=True)
+                    raise DownloadError(
+                        "SSL 证书校验失败，且未安装 certifi 包。请先 `pip install certifi`，"
+                        "或更新 Windows 受信任根证书。"
+                    ) from err
+                active_ssl_context = ctx
+                continue
             # 416（Range Not Satisfiable）：服务器认为续传区间越界，通常是
             # .part 已在上一轮下载完整但未及改名（进程在 part.replace(dest)
             # 前被中断/崩溃）。此时直接校验 part 哈希：一致则视为完成，

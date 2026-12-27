@@ -422,8 +422,20 @@ class SetupBatRenderTest(unittest.TestCase):
         ps = base64.b64decode(enc).decode("utf-16-le")
         self.assertIn("Remove-EnvValue 'WindowsSDKVersion' ('10.0.26100.0\\')", ps)
         self.assertIn("Remove-EnvValue 'VCToolsVersion' '14.42'", ps)
-        self.assertIn("Remove-EnvPath 'VCToolsInstallDir'", ps)
-        self.assertIn("Remove-EnvPath 'WindowsSdkBinPath'", ps)
+        self.assertIn(r"Remove-EnvValue 'VCToolsInstallDir' ($t+$vc+'\')", ps)
+        self.assertIn(
+            r"Remove-EnvValue 'WindowsSdkBinPath' ($t+'Windows Kits\'+$major+'\bin\')", ps
+        )
+        self.assertNotIn("Remove-EnvPath 'VCToolsInstallDir'", ps)
+        self.assertNotIn("Remove-EnvPath 'WindowsSdkBinPath'", ps)
+
+    def test_uninstall_bat_skips_missing_path_vars(self):
+        """PATH 类变量不存在时不写入空值；单值路径变量按精确匹配删除。"""
+        content = pipeline_mod._render_env_uninstall_bat("x64", "14.42", "10.0.26100.0")
+        enc = re.search(r"EncodedCommand ([A-Za-z0-9+/=]+)", content).group(1)
+        ps = base64.b64decode(enc).decode("utf-16-le")
+        self.assertIn("$reg.GetValue($n,$null,", ps)
+        self.assertIn("$major=$sdkv.Split('.')[0]", ps)
 
 
 # ------------------------------------------------------------------ P1-2 关键包缺失
@@ -625,7 +637,8 @@ class PostProcessCancelProgressTest(unittest.TestCase):
         progress: list[int] = []
         p = _make_post_process_env(self.tmp)
         p.on_progress = progress.append
-        p._post_process("14.42")
+        msvcv = p._post_process("14.42")
+        self.assertEqual(msvcv, "14.42")
         self.assertEqual(progress[-1], 90, f"末次进度应为 90: {progress}")
         self.assertTrue(all(86 <= v <= 90 for v in progress), f"进度应在 86-90 区间: {progress}")
 
