@@ -9,7 +9,8 @@
 - 当前目录下的日志文件：ruff.log / ruff-format.log / mypy.log / unittest.log /
   coverage.log（各步骤用重定向生成，失败时也保留输出）。
 
-输出：Markdown 摘要（表格 + 失败/未执行项日志尾部）。任一检查未通过或未执行时返回 1，让 job 失败。
+输出：Markdown 摘要（检查项表格 + 结论 + 问题用例列表 + 失败/未执行项日志尾部）。
+任一检查未通过、被取消或未执行时返回 1，让 job 失败。
 """
 
 from __future__ import annotations
@@ -37,11 +38,15 @@ CHECKS = (
     ("ruff format", "RUFF_FORMAT", "ruff-format.log"),
     ("mypy", "MYPY", "mypy.log"),
     ("单元测试", "UNITTEST", "unittest.log"),
-    ("覆盖率门禁", "COVERAGE", "coverage.log"),
+    ("覆盖率", "COVERAGE", "coverage.log"),
 )
+
+# 覆盖率统计范围（与根目录 pyproject.toml 的 [tool.coverage.run] source 一致）
+COVERAGE_SCOPE = "app/core、app/utils"
 
 _RAN_RE = re.compile(r"^Ran (\d+) tests?", re.MULTILINE)
 _OK_RE = re.compile(r"^(OK|FAILED)(?:\s*\((.*)\))?\s*$", re.MULTILINE)
+_COUNT_RE = re.compile(r"([a-z][a-z ]*?)=(\d+)")
 
 
 def _read_log(directory: Path, name: str) -> str:
@@ -64,30 +69,48 @@ def _label(outcome: str) -> str:
         return "通过"
     if outcome == "skipped":
         return "未执行"
+    if outcome == "cancelled":
+        return "已取消"
     return "失败"
 
 
 def _unittest_detail(log: str) -> str:
-    """从 unittest 输出里提取用例数、跳过数与失败用例名。"""
+    """从 unittest 输出提取用例总数与通过/失败/错误/跳过数量。"""
     if not log:
         return ""
-    parts: list[str] = []
     ran = _RAN_RE.search(log)
+    if not ran:
+        return ""
+    total = int(ran.group(1))
     status = _OK_RE.search(log)
-    if ran:
-        parts.append(f"Ran {ran.group(1)} tests")
-    if status:
-        parts.append(status.group(0).strip())
-    names = [line.strip() for line in log.splitlines() if line.startswith(("FAIL:", "ERROR:"))]
-    if names:
-        parts.append("问题用例：" + "；".join(names[:10]))
-    return "，".join(parts)
+    if not status:
+        return f"{total} 个用例"
+    counts = {key.strip(): int(value) for key, value in _COUNT_RE.findall(status.group(2) or "")}
+    skipped = counts.get("skipped", 0)
+    failed = counts.get("failures", 0) + counts.get("unexpected successes", 0)
+    errors = counts.get("errors", 0)
+    passed = max(total - skipped - failed - errors, 0)
+    parts = [f"{passed} 通过"]
+    if failed:
+        parts.append(f"{failed} 失败")
+    if errors:
+        parts.append(f"{errors} 错误")
+    if skipped:
+        parts.append(f"{skipped} 跳过")
+    return f"{total} 个用例：" + "，".join(parts)
+
+
+def _problem_cases(log: str) -> list[str]:
+    """从 unittest 输出提取失败/错误用例名。"""
+    return [line.strip() for line in log.splitlines() if line.startswith(("FAIL:", "ERROR:"))]
 
 
 def _coverage_detail(log: str) -> str:
     for line in log.splitlines():
-        if line.strip().startswith("TOTAL"):
-            return " ".join(line.split())
+        fields = line.split()
+        if fields and fields[0] == "TOTAL" and len(fields) >= 4:
+            stmts, miss, cover = fields[1:4]
+            return f"{stmts} 条语句，{miss} 条未覆盖，覆盖率 {cover}（{COVERAGE_SCOPE}）"
     return ""
 
 
@@ -108,10 +131,12 @@ def _details(title: str, log: str, limit: int = 80) -> list[str]:
 
 
 def build_report(directory: Path) -> tuple[str, bool]:
-    """返回 (Markdown 文本, 是否全部通过)。skipped 视为未执行，同样不计为通过。"""
+    """返回 (Markdown 文本, 是否全部通过)。skipped / cancelled 均不计为通过。"""
     rows: list[str] = []
     sections: list[str] = []
+    problem_cases: list[str] = []
     failed: list[str] = []
+    cancelled: list[str] = []
     skipped: list[str] = []
 
     for name, env_key, log_name in CHECKS:
@@ -121,37 +146,48 @@ def build_report(directory: Path) -> tuple[str, bool]:
         detail = ""
         if name == "单元测试":
             detail = _unittest_detail(log)
-        elif name == "覆盖率门禁":
+            problem_cases = _problem_cases(log)
+        elif name == "覆盖率":
             detail = _coverage_detail(log)
-        cell = label + (f"（{detail}）" if detail else "")
-        rows.append(f"| {name} | {cell} |")
+        rows.append(f"| {name} | {label} | {detail or '—'} |")
         if outcome != "success":
             if outcome == "skipped":
                 skipped.append(name)
+            elif outcome == "cancelled":
+                cancelled.append(name)
             else:
                 failed.append(name)
             sections.extend(_details(f"{name} 输出（尾部）", log))
 
+    total = len(CHECKS)
+    passed = total - len(failed) - len(cancelled) - len(skipped)
     lines = [
         "## 测试与静态检查结果",
         "",
-        "| 检查项 | 结果 |",
-        "|---|---|",
+        "| 检查项 | 结果 | 详情 |",
+        "| --- | --- | --- |",
         *rows,
         "",
     ]
-    if failed or skipped:
-        parts: list[str] = []
+    if not failed and not cancelled and not skipped:
+        lines.append(f"**结论**：全部通过（{total} / {total}）")
+    else:
+        parts = [f"通过 {passed} / {total}"]
         if failed:
             parts.append("失败项 " + "、".join(failed))
+        if cancelled:
+            parts.append("已取消项 " + "、".join(cancelled))
         if skipped:
             parts.append("未执行项 " + "、".join(skipped))
         lines.append("**结论**：" + "；".join(parts))
-    else:
-        lines.append("**结论**：全部通过")
+    if problem_cases:
+        lines.extend(["", "### 问题用例", ""])
+        lines.extend(f"- `{case}`" for case in problem_cases[:10])
+        if len(problem_cases) > 10:
+            lines.append(f"- 其余 {len(problem_cases) - 10} 个见下方日志")
     lines.append("")
     lines.extend(sections)
-    return "\n".join(lines), not failed and not skipped
+    return "\n".join(lines), not failed and not cancelled and not skipped
 
 
 def main(argv: Optional[list[str]] = None) -> int:

@@ -71,10 +71,10 @@ env:
   PYTHONUTF8: "1"
 
 jobs:
-  # 单元测试 / lint / 类型 / 覆盖率统一由可复用工作流执行，
+  # 测试与静态检查统一由可复用工作流执行，
   # 与 push / PR 触发的检查保持同一份定义，避免两处分叉。
   test:
-    name: 单元测试
+    name: 质量检查
     uses: ./.github/workflows/test.yml
 
   check:
@@ -101,48 +101,106 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
-      # 把检测结果写入 job 摘要，页面直接可见（无更新 / 有新版本 / 检查失败）
+      # 把检测结果写入 job 摘要：顶部给结论，表格列出关键结果，静态说明折叠展示
       - name: 写入检测摘要
         if: always()
         env:
           EVENT_NAME: ${{ github.event_name }}
           FORCE_BUILD: ${{ inputs.force_build || 'false' }}
+          UPDATED: ${{ steps.check.outputs.updated }}
+          MISSING: ${{ steps.check.outputs.missing }}
+          MSVC_FULL: ${{ steps.check.outputs.msvc_full }}
           SDK_VERSION: ${{ steps.check.outputs.sdk_version }}
+          VS_CHANNEL: ${{ inputs.vs || 'latest' }}
+          TARGETS: ${{ inputs.targets || 'x64,x86' }}
         run: |
+          set -euo pipefail
+          # 架构组合对外统一写成 "x64 + x86"（逗号只是 workflow 的传参格式）
+          targets_text="${TARGETS//,/ + }"
+          missing_text=$(python -c '
+          import json, os
+          try:
+              items = json.loads(os.environ.get("MISSING") or "[]")
+          except ValueError:
+              items = []
+          print("、".join(str(x).replace(",", " + ") for x in items) if isinstance(items, list) else "")
+          ')
+
+          case "$UPDATED" in
+            true)  status_text='`true`（需要构建）' ;;
+            false) status_text='`false`（无需构建）' ;;
+            error) status_text='`error`（检测失败）' ;;
+            *)     status_text="\`${UPDATED:-未知}\`" ;;
+          esac
+
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             if [ "$FORCE_BUILD" = "true" ]; then
-              mode="手动强制构建（忽略检测结果）"
+              mode="手动触发（强制构建）"
             else
-              mode="手动按检测结果"
+              mode="手动触发（按检测结果）"
             fi
           else
-            mode="自动检测"
+            mode="自动触发（定时）"
           fi
-          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
-          ## MSVC 版本检测结果
 
-          | 项目 | 结果 |
-          | --- | --- |
-          | 检测状态 | \`${{ steps.check.outputs.updated }}\` |
-          | 运行模式 | ${mode} |
-          | VS 通道 | \`${{ inputs.vs || 'latest' }}\` |
-          | 最新 MSVC（清单版本） | \`${{ steps.check.outputs.msvc_full }}\` |
-          | 最新 Windows SDK（完整版本） | \`${SDK_VERSION:-}\` |
-          | 待构建组合（自动触发矩阵使用） | \`${{ steps.check.outputs.missing }}\` |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$FORCE_BUILD" = "true" ]; then
+            build_text="$targets_text"
+            conclusion="强制构建所选组合：${targets_text}（忽略检测结果）"
+          elif [ "$UPDATED" = "true" ]; then
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              build_text="$targets_text"
+            else
+              build_text="${missing_text:-—}"
+            fi
+            conclusion="检测到更新或缺失组合，将构建：${build_text}"
+          elif [ "$UPDATED" = "false" ]; then
+            build_text="无"
+            conclusion="无更新，本次不构建"
+          else
+            build_text="无"
+            conclusion="检测失败，本次不构建（详见「对比清单版本与已发布 Release」步骤日志）"
+          fi
+
+          msvc_text="—"
+          if [ -n "$MSVC_FULL" ]; then msvc_text="\`${MSVC_FULL}\`"; fi
+          sdk_text="—"
+          if [ -n "$SDK_VERSION" ]; then sdk_text="\`${SDK_VERSION}\`"; fi
+
+          {
+            echo "## MSVC 版本检测结果"
+            echo
+            echo "**结论**：${conclusion}"
+            echo
+            echo "| 项目 | 结果 |"
+            echo "| --- | --- |"
+            echo "| 检测结果 | ${status_text} |"
+            echo "| 运行模式 | ${mode} |"
+            echo "| VS 通道 | \`${VS_CHANNEL}\` |"
+            echo "| 最新 MSVC（清单组件版本） | ${msvc_text} |"
+            echo "| 最新 Windows SDK（完整版本） | ${sdk_text} |"
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "| 目标架构组合（targets） | ${targets_text} |"
+            fi
+            echo "| 本次构建组合 | ${build_text} |"
+            echo
+            cat <<'EOF'
+          <details><summary>字段说明与触发行为</summary>
 
           ### 字段说明
-          - **检测状态**：\`true\` = 有新版本或缺少架构组合；\`false\` = 最新版本的标准组合均已发布；\`error\` = 清单或 GitHub API 检查失败。
-          - **最新 MSVC（清单版本）**：VS 清单中的组件版本，可能与 Release tag 的工具链版本号不同。
-          - **最新 Windows SDK（完整版本）**：完整版本号（如 \`10.0.28000.0\`），与 Release 说明中的写法一致；检测失败时为空。
-          - **待构建组合（自动触发矩阵使用）**：自动触发时需要构建（含失败补建）的架构组合列表，供构建矩阵使用。
-            \`[]\` 在检测状态为 \`false\` 时表示该版本的标准组合（x64,x86 / x64,arm64）均已发布，自动触发无需补建；
-            检测状态为 \`error\` 时同样输出 \`[]\`，仅表示未计算，不代表已发布；手动触发决定构建时忽略此值，实际构建 \`targets\` 所选组合。
+          - **检测结果**：`true` = 需要构建（有新版本或缺少标准架构组合）；`false` = 无需构建（该清单版本的标准组合均已发布，或清单版本不高于已发布版本）；`error` = 检测失败（清单获取/解析或 GitHub API 异常）。
+          - **最新 MSVC（清单组件版本）**：VS 清单中的组件版本，用于判断是否需要发布；Release tag 与 README 使用包内实际工具链版本（可用 `cl` 核对），两者可能不同（tag 形如 `msvc-<工具链版本>-<架构组合>`）。
+          - **最新 Windows SDK（完整版本）**：完整版本号（如 `10.0.28000.0`），与 Release 说明中的写法一致；检测失败时显示 `—`。
+          - **目标架构组合（targets）**：仅手动触发时显示，为本次所选的目标架构组合。
+          - **本次构建组合**：自动触发时取缺失的标准组合（`x64 + x86`、`x64 + arm64`）；手动触发时取所选 `targets`；检测结果为 `false` / `error` 且未强制构建时为「无」。
 
           ### 触发行为
-          - **自动触发（schedule）**：仅当检测状态为 \`true\` 时启动构建，且只构建缺失的组合；无更新时不占用 Windows runner。某个组合构建失败后，下次自动触发会自动补建该组合。
-          - **手动触发（workflow_dispatch）**：默认与自动触发一致，只有检测状态为 \`true\` 时才构建所选组合；无更新时只跑质量检查（ruff / 格式 / mypy / 单元测试 / 覆盖率）与版本检测，不构建、不发布、不改 README，也不消耗 Windows 构建机时。
-          - **强制构建（workflow_dispatch + \`force_build\`）**：忽略检测结果（含 \`false\` / \`error\`），强制构建所选组合；适用于更换架构组合、补发版本或验证 Windows 构建流程，发布阶段若同名 Release 已存在且附件校验通过，则跳过重建（幂等）。
+          - **自动触发（schedule）**：仅当检测结果为 `true` 且质量检查通过时启动构建，且只构建缺失的组合；无更新时不占用 Windows runner。某个组合构建失败后，下次自动触发会自动补建该组合。
+          - **手动触发（workflow_dispatch）**：默认与自动触发一致，只有检测结果为 `true` 且质量检查通过时才构建所选组合；无更新时只跑质量检查（ruff lint / ruff format / mypy / 单元测试 / 覆盖率）与版本检测，不构建、不发布、不改 README，也不占用 Windows runner。
+          - **强制构建（workflow_dispatch + `force_build`）**：忽略检测结果（含 `false` / `error`），在质量检查通过后强制构建所选组合；适用于更换架构组合、补发版本或验证 Windows 构建流程，发布阶段若同名 Release 已存在且附件校验通过，则跳过重建（幂等）。
+
+          </details>
           EOF
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 打印检测结果
         if: always()

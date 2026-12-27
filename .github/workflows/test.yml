@@ -37,7 +37,7 @@ concurrency:
 
 jobs:
   test:
-    name: 测试 / lint / 类型 / 覆盖率
+    name: 测试与静态检查
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
