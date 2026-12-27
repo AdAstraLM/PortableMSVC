@@ -102,7 +102,8 @@ uv run coverage report --rcfile=../pyproject.toml -m
   `uv sync --frozen --only-group dev` 安装检查工具（dev 组：ruff / mypy / coverage / nuitka），
   再依次执行 ruff、`ruff format --check`、mypy、unittest 与覆盖率门禁。
 - 发版工作流（`release.yml`）通过 `workflow_call` 复用同一份定义，`build` job 依赖
-  其成功结果：测试或静态检查失败时不会消耗 Windows 构建机时。
+  其成功结果：测试或静态检查失败时不会消耗 Windows 构建机时。手动触发默认同样遵循
+  版本检测结果（无更新时跳过 build / publish），需要忽略检测结果时勾选 `force_build`。
 - CI 不安装 PySide6，并显式设置 `PORTABLEMSVC_SKIP_GUI=1`：25 个 UI / worker 冒烟用例
   跳过，加上 Linux 上被跳过的 1 个仅 Windows 的 msiexec 用例（`test_extractor.py`），CI 实际输出
   `OK (skipped=26)`（本地 Windows 无 PySide6 时为 `skipped=25`）。这是有意取舍——Release 发布的

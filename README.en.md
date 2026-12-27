@@ -319,10 +319,15 @@ Manual dispatch (Actions → 每月 MSVC 便携版自动发布 → Run workflow)
 |---|---|---|
 | `vs` | VS channel: latest / 2026 / 2022 | latest |
 | `targets` | Target architecture combos: x64,x86 / x64 / arm64 / x64,arm64 / x64,x86,arm64 | x64,x86 |
+| `force_build` | Force build (ignore detection result; for re-publishing or non-standard architecture combos) | off |
 
-Manual dispatch ignores the "is there an update" check and always builds the selected combo (useful
-when switching architecture combos or re-publishing a version); if a release with the same tag
-already exists and its asset passes validation, publishing skips rebuilding it (idempotent).
+Manual dispatch follows the same detection gate as scheduled runs by default: it builds the
+selected combo only when the check reports an update or missing combo (`true`); when there is no
+update, it runs just the unit tests and version check (usually finishes within half a minute,
+excluding runner queueing) without using a Windows runner or touching Releases/READMEs.
+To switch architecture combos, re-publish a version, or ignore the detection result (including a
+failed check), enable `force_build`; publishing still skips rebuilding when a release with the same
+tag already exists and passes asset validation (idempotent).
 
 First-time setup: push the repository to GitHub, then trigger the workflow once from the Actions
 page.

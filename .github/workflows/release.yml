@@ -12,7 +12,8 @@
 #      通过后才打包；归档命名为 PortableMSVC-<完整版本>-<架构组合>.7z（无 7-Zip 时回退 .zip），
 #      每个组合各自创建一个 Release；
 #   3. 无更新时 build job 根本不启动（不消耗 Windows runner 配额）；
-#      手动触发（workflow_dispatch）则忽略更新判断，强制构建单个所选组合。
+#      手动触发（workflow_dispatch）默认同样按检测结果决定是否构建（无更新时只跑测试与
+#      版本检测），勾选「强制构建（force_build）」时才忽略检测结果、强制构建所选组合。
 #   4. 收尾 job（publish，ubuntu，串行）在全部构建结束后统一：
 #      把本次版本写进 README「下载与安装」章节的表格（中英两版，每份各保留 6 行 = 两张表各 3 行）并提交，
 #      再清理旧 Release（仅保留最近发布的 6 个 msvc-* Release，常规自动发布下等价于 3 个版本 × 2 个标准组合）。
@@ -20,7 +21,7 @@
 #
 # 触发方式：
 #   - schedule: 每月 1 日 02:00 UTC（北京时间 10:00），仅对默认分支生效
-#   - workflow_dispatch: 手动触发，可选择 VS 通道与目标架构组合
+#   - workflow_dispatch: 手动触发，可选择 VS 通道、目标架构组合与强制构建（force_build）
 #
 # 注意：
 #   - GitHub 对 60 天无任何提交的仓库会暂停 schedule 触发，届时请手动触发一次
@@ -48,6 +49,10 @@ on:
           - "x64,arm64"
           - "x64,x86,arm64"
         default: "x64,x86"
+      force_build:
+        description: "强制构建（忽略检测结果；用于补发版本或非标准架构组合）"
+        type: boolean
+        default: false
 
 permissions:
   contents: write         # 需要创建 Release 并上传附件
@@ -97,13 +102,26 @@ jobs:
       # 把检测结果写入 job 摘要，页面直接可见（无更新 / 有新版本 / 检查失败）
       - name: 写入检测摘要
         if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          FORCE_BUILD: ${{ inputs.force_build || 'false' }}
         run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$FORCE_BUILD" = "true" ]; then
+              mode="手动强制构建（忽略检测结果）"
+            else
+              mode="手动按检测结果"
+            fi
+          else
+            mode="自动检测"
+          fi
           cat >> "$GITHUB_STEP_SUMMARY" <<EOF
           ## MSVC 版本检测结果
 
           | 项目 | 结果 |
           | --- | --- |
           | 检测状态 | \`${{ steps.check.outputs.updated }}\` |
+          | 运行模式 | ${mode} |
           | VS 通道 | \`${{ inputs.vs || 'latest' }}\` |
           | 最新 MSVC（清单版本） | \`${{ steps.check.outputs.msvc_full }}\` |
           | 最新 Windows SDK（build 号） | \`${{ steps.check.outputs.sdk_build }}\` |
@@ -115,11 +133,12 @@ jobs:
           - **最新 Windows SDK（build 号）**：完整版本号写作 \`10.0.<build>.0\`（与 Release 说明中的写法一致）。
           - **待构建组合（仅自动触发）**：自动触发时需要构建（含失败补建）的架构组合列表，供构建矩阵使用。
             \`[]\` 在检测状态为 \`false\` 时表示该版本的标准组合（x64,x86 / x64,arm64）均已发布，自动触发无需补建；
-            检测状态为 \`error\` 时该值同样为空，仅表示未计算，不代表已发布；手动触发时忽略此值，实际构建 \`targets\` 所选组合。
+            检测状态为 \`error\` 时该值同样为空，仅表示未计算，不代表已发布；手动触发决定构建时忽略此值，实际构建 \`targets\` 所选组合。
 
           ### 触发行为
           - **自动触发（schedule）**：仅当检测状态为 \`true\` 时启动构建，且只构建缺失的组合；无更新时不占用 Windows runner。某个组合构建失败后，下次自动触发会自动补建该组合。
-          - **手动触发（workflow_dispatch）**：忽略检测结果，强制构建所选组合；发布阶段若同名 Release 已存在且附件校验通过，则跳过重建（幂等）。
+          - **手动触发（workflow_dispatch）**：默认与自动触发一致，只有检测状态为 \`true\` 时才构建所选组合；无更新时只跑单元测试与版本检测，不构建、不发布、不改 README，也不消耗 Windows 构建机时。
+          - **强制构建（workflow_dispatch + \`force_build\`）**：忽略检测结果（含 \`false\` / \`error\`），强制构建所选组合；适用于更换架构组合、补发版本或验证 Windows 构建流程，发布阶段若同名 Release 已存在且附件校验通过，则跳过重建（幂等）。
           EOF
 
       - name: 打印检测结果
@@ -133,12 +152,13 @@ jobs:
   build:
     name: 构建并发布 ${{ matrix.targets }}
     needs: [check, test]
-    # 自动触发：有新版本才构建；手动触发：忽略更新判断，强制构建。
+    # 自动触发与手动默认：有新版本/缺失组合（updated=true）才构建；手动勾选强制构建
+    # （force_build=true）时忽略检测结果，强制构建所选组合。
     # 单元测试失败时绝不构建（显式判断 test，避免 !cancelled() 绕过成功条件）。
-    # 手动触发在 check 失败（清单 / GitHub API 抖动）时仍能强制构建：
+    # 强制构建在 check 失败（清单 / GitHub API 抖动）时仍能继续构建：
     # 否则 GitHub 会隐式附加 success()，依赖 job 会被直接跳过。
     # 此时版本号 / SDK 号改由归档名与构建输出兜底（见下方发布步骤）。
-    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.check.outputs.updated == 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.check.outputs.updated == 'true' || inputs.force_build == true) }}
     runs-on: windows-latest
     timeout-minutes: 360   # 单个组合的下载+解包+打包可能耗时较长，上限 6 小时
     outputs:
